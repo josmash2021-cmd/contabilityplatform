@@ -57,6 +57,9 @@ const es = {
     bills: (n: number) => (n === 1 ? "1 factura de proveedor" : `${n} facturas de proveedores`),
     goals: "Tus metas",
     budgets: "Tus presupuestos",
+    balances: "Tus saldos de hoy",
+    profit: (range: string) => `Ganancia · ${range}`,
+    compare: (range: string, prev: string) => `${range} contra ${prev}`,
   },
   // Suggested questions
   suggestions: {
@@ -214,6 +217,9 @@ const en: AssistantCopy = {
     bills: (n: number) => (n === 1 ? "1 vendor bill" : `${n} vendor bills`),
     goals: "Your goals",
     budgets: "Your budgets",
+    balances: "Your balances today",
+    profit: (range: string) => `Profit · ${range}`,
+    compare: (range: string, prev: string) => `${range} vs. ${prev}`,
   },
   suggestions: {
     business: {

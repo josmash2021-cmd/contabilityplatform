@@ -111,6 +111,10 @@
 .ab-go.ab-alt { background: transparent; color: #0f172a; box-shadow: inset 0 0 0 1px #cbd5e1; margin-left: 6px; }
 .ab-go.ab-alt:hover { background: #f8fafc; }
 .ab-link { display: inline-block; margin-top: 8px; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* Where the numbers came from: plain small words, each screen an underlined word (no boxes) */
+.ab-src { margin-top: 8px; font-size: 12px; line-height: 1.5; color: #5b6678; white-space: normal; }
+.ab-src button { border: 0; background: none; padding: 0; font: inherit; color: #2563eb; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ab-src button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 3px; }
 .ab-typing { display: inline-flex; gap: 4px; padding: 12px 14px; }
 .ab-typing i { width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; animation: ab-dot 1.1s ease-in-out infinite; }
 .ab-typing i:nth-child(2) { animation-delay: .15s; } .ab-typing i:nth-child(3) { animation-delay: .3s; }

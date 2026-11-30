@@ -2,17 +2,27 @@
 // Every query is scoped to the asking user's id; nothing here writes data.
 // Each call is recorded (name, input, result) so the answer can say where its numbers came from:
 // sourcesFromCalls() turns those calls into links to the app's screens and records.
+// The numbers are the screens' numbers (owner, 2026-11-30): profit and spending come from Reportes/Gastos'
+// own functions (api/reports-router.ts), bank totals and comparisons from api/lib/assistantMoney.ts (the screens'
+// rule, worked out in cents), so the assistant never adds or compares by itself.
 import { z } from "zod";
-import { and, desc, eq, gte, isNotNull, like, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { bankTransactions, expenses, personalCategories, personalGoals, sales } from "@db/schema";
+import { bankAccounts, bankTransactions, personalCategories, personalGoals, sales } from "@db/schema";
 import { bills, vendors } from "@db/vendorsSchema";
 import type { getDb } from "../queries/connection";
 import { isMissingTable } from "./dbErrors";
 import { budgetPercent, budgetStatus, spendingByCategory } from "./budgets";
 import { startOfDayIn, addDays as addDaysIso } from "./ventas";
 import { BUSINESS_TIME_ZONE } from "./quotes";
+import { inRange, type SpendItem } from "./expenses";
+import { displayNameOf } from "./reviewEngine";
+import { itemKeyOf } from "./bankInstitutions";
+import { bankInstitutionsTable } from "./brandSchema";
+import { ensureBrandTables } from "./brandTables";
+import { balancesView, bankTotals, biggestChanges, centralOffsetHours, diff, type BankRow, type InstitutionIn } from "./assistantMoney";
+import { isUnbookedBank, loadSpend, salesTotals, spendByCategory, spendSum } from "../reports-router";
 
 /** A sale belongs to the day it was made in Alabama (like Ventas), not to the UTC day: [from 00:00, to+1 00:00) Central. */
 export function salesWindow(from: string, to: string): { start: Date; end: Date } {
@@ -29,6 +39,7 @@ const range = z.object({
 });
 
 const money = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
+const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100) || 0;
 /** A DATE column as "YYYY-MM-DD", formatted by MySQL so no time zone can shift the day. */
 const ymd = (col: AnyMySqlColumn) => sql<string>`DATE_FORMAT(${col}, '%Y-%m-%d')`;
 const json = (v: unknown) => JSON.stringify(v);
@@ -113,58 +124,89 @@ export async function billsDueOf(db: Db, userId: number, today: string, until: s
 
 // ── The tools ──
 
-/** Bank movements: income, spending and the categories they fall in (both modes). */
-function bankTools(db: Db, userId: number, record?: CallRecorder) {
+/** Bank movements and balances (both modes), counted like the screens (api/lib/assistantMoney.ts). */
+function bankTools(db: Db, userId: number, mode: AssistantMode, record?: CallRecorder) {
+  const inDays = (from: string, to: string) => and(eq(bankTransactions.userId, userId), sql`${bankTransactions.transactionDate} >= ${from}`, sql`${bankTransactions.transactionDate} <= ${to}`);
   return [
     recorded(record, {
       name: "get_bank_summary",
-      description:
-        "Totals of the user's connected bank accounts for a date range: money in, money out, and money out by category (Plaid-synced movements). Use for 'how much did I spend/earn', category questions and comparisons between periods.",
+      description: mode === "personal"
+        ? "Money in and money out of their connected banks for a date range, counted exactly like Inicio, Movimientos and Presupuestos (paying a credit card is neither spending nor money in), by category. Also money moved between their own accounts (ownTransfers: already inside the totals, as the screens show it), what the screens leave out (notCounted) and how many movements still wait for review. Use for 'how much did I spend/earn' and category questions. To compare two periods use compare_periods."
+        : "Money in and out of the business's connected banks for a date range. Money out follows Gastos' rule (no transfers between their accounts, card payments, loan payments, cash withdrawals, remittances, personal money or duplicates); notCounted lists the rest. Bank deposits aren't sales: for profit use get_profit, for spending get_expenses_summary.",
       inputSchema: range,
       run: async ({ from, to }) => {
-        type Row = { type: string; category: string; total: string; n: number };
-        const rows: Row[] = await db
-          .select({ type: bankTransactions.type, category: bankTransactions.category, total: sql<string>`sum(${bankTransactions.amount})`, n: sql<number>`count(*)` })
-          .from(bankTransactions)
-          .where(and(eq(bankTransactions.userId, userId), sql`${bankTransactions.transactionDate} >= ${from}`, sql`${bankTransactions.transactionDate} <= ${to}`))
-          .groupBy(bankTransactions.type, bankTransactions.category);
-        const income = rows.filter((r) => r.type === "income").reduce((s, r) => s + money(r.total), 0);
-        const spending = rows.filter((r) => r.type === "expense").reduce((s, r) => s + money(r.total), 0);
+        const rows: BankRow[] = await db.select({ type: bankTransactions.type, category: bankTransactions.category, amount: bankTransactions.amount, isDuplicate: bankTransactions.isDuplicate, reviewed: bankTransactions.isReconciled })
+          .from(bankTransactions).where(inDays(from, to));
+        const t = bankTotals(rows, mode);
         return json({
-          from, to,
-          moneyIn: money(income),
-          moneyOut: money(spending),
-          count: rows.reduce((s, r) => s + Number(r.n), 0),
-          byCategory: rows.map((r) => ({ type: r.type, category: r.category, total: money(r.total), count: Number(r.n) })).sort((a, b) => b.total - a.total),
-          note: rows.length === 0 ? "No bank movements in this range (the bank may not be connected or synced)." : undefined,
+          from, to, ...t,
+          note: rows.length === 0 ? "No bank movements in this range (the bank may not be connected or synced)."
+            : mode === "personal" ? "moneyOut/moneyIn are the screens' numbers. ownTransfers.out is inside moneyOut (shown as Transferencias) but it's still their money: say so when it matters."
+              : "moneyOut is business spending out of the bank by Gastos' rule.",
         });
       },
     }),
     recorded(record, {
       name: "list_bank_transactions",
-      description: "Individual bank movements in a date range, newest first. Optionally filter by text in the description (merchant), by type, or by category.",
+      description: "Individual bank movements in a date range, newest first. Optionally filter by text in the description or merchant, by type, or by category. Each one says whether it's confirmed (reviewed).",
       inputSchema: range.extend({
-        search: z.string().max(60).optional().describe("Text to find in the description, e.g. a merchant name"),
+        search: z.string().max(60).optional().describe("Text to find in the description or merchant, e.g. a merchant name"),
         type: z.enum(["income", "expense"]).optional(),
         category: z.string().max(40).optional(),
         limit: z.number().int().min(1).max(50).optional().describe("Max rows, default 20"),
       }),
       run: async ({ from, to, search, type, category, limit }) => {
-        const conds = [eq(bankTransactions.userId, userId), sql`${bankTransactions.transactionDate} >= ${from}`, sql`${bankTransactions.transactionDate} <= ${to}`];
-        if (search) conds.push(like(bankTransactions.description, `%${search.replace(/[%_\\]/g, "")}%`));
+        const conds = [inDays(from, to)];
+        if (search) {
+          const like1 = `%${search.replace(/[%_\\]/g, "")}%`;
+          conds.push(or(like(bankTransactions.description, like1), like(bankTransactions.merchantName, like1)));
+        }
         if (type) conds.push(eq(bankTransactions.type, type));
         if (category) conds.push(sql`${bankTransactions.category} = ${category}`);
-        type Row = { id: number; date: string; description: string; amount: string; type: string; category: string; accountId: number | null };
+        type Row = { id: number; date: string; description: string; merchantName: string | null; amount: string; type: string; category: string; accountId: number | null; reviewed: boolean | number | null };
         const rows: Row[] = await db
-          .select({ id: bankTransactions.id, date: ymd(bankTransactions.transactionDate), description: bankTransactions.description, amount: bankTransactions.amount, type: bankTransactions.type, category: bankTransactions.category, accountId: bankTransactions.bankAccountId })
+          .select({ id: bankTransactions.id, date: ymd(bankTransactions.transactionDate), description: bankTransactions.description, merchantName: bankTransactions.merchantName, amount: bankTransactions.amount, type: bankTransactions.type, category: bankTransactions.category, accountId: bankTransactions.bankAccountId, reviewed: bankTransactions.isReconciled })
           .from(bankTransactions).where(and(...conds)).orderBy(desc(bankTransactions.transactionDate)).limit(limit ?? 20);
-        return json({ from, to, movements: rows.map((r) => ({ ...r, id: Number(r.id), amount: money(r.amount) })) });
+        return json({ from, to, movements: rows.map(({ merchantName, reviewed, ...r }) => ({ ...r, id: Number(r.id), name: displayNameOf(r.description, merchantName), amount: money(r.amount), reviewed: Number(reviewed) === 1 })) });
+      },
+    }),
+    recorded(record, {
+      name: "get_balances",
+      description: "What's in each connected account right now (checking, savings, cards, loans), as Inicio and Banco show it, and the totals: checking (what Inicio's Para gastar starts from), savings, owed on cards and loans, and net = cash minus what's owed. Also how fresh each bank is: balanceMinutesAgo, balanceFromBankItself (asked to the bank directly) and movementsMinutesAgo (the bank's last update of the movements). Use for 'how much do I have', 'my balance', 'what do I owe on my card'.",
+      inputSchema: z.object({}),
+      run: async () => {
+        type Acct = { id: number; bankName: string | null; accountNumber: string | null; accountType: string | null; currentBalance: string | null; plaidItemId: string | null; plaidAccessToken: string | null };
+        const accts: Acct[] = await db.select({
+          id: bankAccounts.id, bankName: bankAccounts.bankName, accountNumber: bankAccounts.accountNumber, accountType: bankAccounts.accountType,
+          currentBalance: bankAccounts.currentBalance, plaidItemId: bankAccounts.plaidItemId, plaidAccessToken: bankAccounts.plaidAccessToken,
+        }).from(bankAccounts).where(and(eq(bankAccounts.userId, userId), eq(bankAccounts.isActive, true), isNotNull(bankAccounts.plaidAccessToken)));
+        let insts: InstitutionIn[] = [];
+        try {
+          await ensureBrandTables(db);
+          insts = await db.select({ itemId: bankInstitutionsTable.itemId, name: bankInstitutionsTable.name, status: bankInstitutionsTable.status, bankUpdatedAt: bankInstitutionsTable.bankUpdatedAt, liveBalanceAt: bankInstitutionsTable.liveBalanceAt })
+            .from(bankInstitutionsTable).where(eq(bankInstitutionsTable.userId, userId));
+        } catch (e) {
+          if (!isMissingTable(e)) throw e;
+        }
+        // The token only groups accounts by connection (itemKeyOf); it never leaves this function.
+        const v = balancesView(accts.map((a) => ({ id: Number(a.id), bankName: a.bankName, accountNumber: a.accountNumber, accountType: a.accountType, currentBalance: a.currentBalance, itemKey: itemKeyOf(accts, a) })), insts, Date.now());
+        return json({ ...v, note: accts.length === 0 ? "No connected bank accounts." : undefined });
       },
     }),
   ];
 }
 
-/** Sales, expenses, what clients owe and vendor bills (business mode). */
+/** Gastos' categories, largest first. */
+function categoryLines(items: readonly SpendItem[]) {
+  return spendByCategory(items).map((r) => ({ category: r.category ?? "other", total: money(r.total), count: Number(r.count) })).sort((a, b) => b.total - a.total);
+}
+/** The largest single expenses: who, when, how much, and whether it's a bank charge nobody recorded yet. */
+function largestOf(items: readonly SpendItem[], n: number) {
+  return [...items].sort((a, b) => b.amountCents - a.amountCents).slice(0, n)
+    .map((i) => ({ date: i.date, who: i.who, category: i.category, amount: i.amountCents / 100, notRecordedYet: i.source === "bank" }));
+}
+
+/** Sales, expenses, profit, what clients owe and vendor bills (business mode). */
 function businessTools(db: Db, userId: number, today: string, record?: CallRecorder) {
   return [
     recorded(record, {
@@ -194,22 +236,62 @@ function businessTools(db: Db, userId: number, today: string, record?: CallRecor
     }),
     recorded(record, {
       name: "get_expenses_summary",
-      description: "Expenses recorded in the app for a date range, by category, with the largest individual expenses.",
+      description: "What the business spent in a date range, counted exactly like Gastos and Reportes: every recorded expense plus the business bank charges no expense records yet (notRecordedYet). By category, the largest ones, and the charges still waiting in Por revisar.",
       inputSchema: range,
       run: async ({ from, to }) => {
-        const where = and(sql`${expenses.createdBy} = ${userId}`, sql`${expenses.date} >= ${from}`, sql`${expenses.date} <= ${to}`);
-        type ByCat = { category: string; total: string; n: number };
-        const byCat: ByCat[] = await db.select({ category: expenses.category, total: sql<string>`sum(${expenses.amount})`, n: sql<number>`count(*)` })
-          .from(expenses).where(where).groupBy(expenses.category);
-        type Top = { date: string; description: string; category: string; amount: string };
-        const top: Top[] = await db.select({ date: ymd(expenses.date), description: expenses.description, category: expenses.category, amount: expenses.amount })
-          .from(expenses).where(where).orderBy(desc(expenses.amount)).limit(5);
+        const items = await loadSpend(db, userId, { startDate: from, endDate: to }, today);
+        const review = items.filter((i) => i.inReview);
+        const unbooked = items.filter(isUnbookedBank);
         return json({
           from, to,
-          total: money(byCat.reduce((s, r) => s + money(r.total), 0)),
-          count: byCat.reduce((s, r) => s + Number(r.n), 0),
-          byCategory: byCat.map((r) => ({ category: r.category, total: money(r.total), count: Number(r.n) })).sort((a, b) => b.total - a.total),
-          largest: top.map((r) => ({ ...r, amount: money(r.amount) })),
+          total: spendSum(items),
+          count: items.length,
+          byCategory: categoryLines(items),
+          largest: largestOf(items, 5),
+          notRecordedYet: { total: spendSum(unbooked), count: unbooked.length },
+          waitingInReview: { total: spendSum(review), count: review.length },
+        });
+      },
+    }),
+    recorded(record, {
+      name: "get_profit",
+      description: "Profit for a date range exactly as Reportes shows it: income = sales that were paid (completed), expenses = Gastos' total (recorded expenses plus business bank charges not recorded yet), profit = income minus expenses. Also what clients still owe right now (an invoice isn't income until it's paid) and the charges still waiting in Por revisar (they're counted as business spending; if one is personal, the profit goes up). Use for 'how much did I make', 'my profit', 'cuánto gané'.",
+      inputSchema: range,
+      run: async ({ from, to }) => {
+        const r = { startDate: from, endDate: to };
+        const [inc, spend, owed] = await Promise.all([salesTotals(db, userId, r, centralOffsetHours()), loadSpend(db, userId, r, today), receivablesOf(db, userId, today)]);
+        const review = spend.filter((i) => i.inReview);
+        return json({
+          from, to,
+          income: inc.total, salesCount: inc.count,
+          expenses: spendSum(spend), expensesCount: spend.length,
+          profit: (cents(inc.total) - cents(spendSum(spend))) / 100,
+          expensesNotRecordedYet: spendSum(spend.filter(isUnbookedBank)),
+          topExpenses: categoryLines(spend).slice(0, 6),
+          owedNow: { total: money(owed.reduce((s, o) => s + o.balance, 0)), count: owed.length, late: owed.filter((o) => o.late).length },
+          waitingInReview: { total: spendSum(review), count: review.length },
+          note: "Reportes counts a sale when it's paid; what clients still owe comes in when they pay.",
+        });
+      },
+    }),
+    recorded(record, {
+      name: "compare_periods",
+      description: "Compares two date ranges for the business, worked out by the server exactly like Reportes: income (paid sales), expenses, profit, the expense lines that changed most (largest change first) and the largest single expenses of the first range. Use for 'why did I make less', 'compared to last month', 'what changed'. Never compare numbers yourself.",
+      inputSchema: range.extend({ prevFrom: isoDate.describe("First day of the period to compare with, YYYY-MM-DD"), prevTo: isoDate.describe("Last day of that period, YYYY-MM-DD (inclusive)") }),
+      run: async ({ from, to, prevFrom, prevTo }) => {
+        const tz = centralOffsetHours();
+        const all = { startDate: from < prevFrom ? from : prevFrom, endDate: to > prevTo ? to : prevTo };
+        const [cur, prev, spend] = await Promise.all([
+          salesTotals(db, userId, { startDate: from, endDate: to }, tz), salesTotals(db, userId, { startDate: prevFrom, endDate: prevTo }, tz), loadSpend(db, userId, all, today),
+        ]);
+        const now = inRange(spend, from, to), before = inRange(spend, prevFrom, prevTo);
+        const profitNow = (cents(cur.total) - cents(spendSum(now))) / 100, profitBefore = (cents(prev.total) - cents(spendSum(before))) / 100;
+        return json({
+          from, to, prevFrom, prevTo,
+          income: diff(cur.total, prev.total), expenses: diff(spendSum(now), spendSum(before)), profit: diff(profitNow, profitBefore),
+          sales: { now: cur.count, before: prev.count },
+          biggestExpenseChanges: biggestChanges(categoryLines(now), categoryLines(before)),
+          largestNow: largestOf(now, 3),
         });
       },
     }),
@@ -243,6 +325,28 @@ function businessTools(db: Db, userId: number, today: string, record?: CallRecor
 /** Savings goals and category budgets (personal mode). */
 function personalTools(db: Db, userId: number, today: string, record?: CallRecorder) {
   return [
+    recorded(record, {
+      name: "compare_periods",
+      description: "Compares two date ranges of their bank movements, worked out by the server with the screens' rule (paying a credit card left out): money out, money in, the spending categories that changed most (largest change first) and the money moved to their own accounts in each. Use for 'why did I have less this month', 'compared to last month', 'what changed'. Never compare numbers yourself.",
+      inputSchema: range.extend({ prevFrom: isoDate.describe("First day of the period to compare with, YYYY-MM-DD"), prevTo: isoDate.describe("Last day of that period, YYYY-MM-DD (inclusive)") }),
+      run: async ({ from, to, prevFrom, prevTo }) => {
+        const lo = from < prevFrom ? from : prevFrom, hi = to > prevTo ? to : prevTo;
+        type Row = BankRow & { date: string };
+        const rows: Row[] = await db.select({ date: ymd(bankTransactions.transactionDate), type: bankTransactions.type, category: bankTransactions.category, amount: bankTransactions.amount, reviewed: bankTransactions.isReconciled })
+          .from(bankTransactions).where(and(eq(bankTransactions.userId, userId), sql`${bankTransactions.transactionDate} >= ${lo}`, sql`${bankTransactions.transactionDate} <= ${hi}`));
+        const now = bankTotals(rows.filter((r) => r.date >= from && r.date <= to), "personal");
+        const before = bankTotals(rows.filter((r) => r.date >= prevFrom && r.date <= prevTo), "personal");
+        const spending = (t: typeof now) => t.byCategory.filter((c) => c.type === "expense");
+        return json({
+          from, to, prevFrom, prevTo,
+          moneyOut: diff(now.moneyOut, before.moneyOut), moneyIn: diff(now.moneyIn, before.moneyIn),
+          biggestSpendingChanges: biggestChanges(spending(now), spending(before)),
+          ownTransfersOut: diff(now.ownTransfers.out, before.ownTransfers.out),
+          waitingForReview: now.waitingForReview,
+          count: now.count + before.count,
+        });
+      },
+    }),
     recorded(record, {
       name: "get_goals",
       description: "The user's savings goals: target, saved so far, progress and deadline.",
@@ -287,14 +391,15 @@ function personalTools(db: Db, userId: number, today: string, record?: CallRecor
 
 /** The tools for this user's mode. `record` hears every call, for the sources under the answer. */
 export function assistantTools(db: Db, userId: number, mode: AssistantMode, today: string, record?: CallRecorder) {
-  return [...bankTools(db, userId, record), ...(mode === "business" ? businessTools(db, userId, today, record) : personalTools(db, userId, today, record))];
+  return [...bankTools(db, userId, mode, record), ...(mode === "business" ? businessTools(db, userId, today, record) : personalTools(db, userId, today, record))];
 }
 
 // ── Sources: where the numbers in an answer came from ──
 
-export type SourceKind = "bank" | "bankTx" | "sales" | "expenses" | "receivables" | "invoice" | "bills" | "goals" | "budgets";
+export type SourceKind = "bank" | "bankTx" | "sales" | "expenses" | "receivables" | "invoice" | "bills" | "goals" | "budgets" | "balances" | "profit" | "compare";
+const SOURCE_KINDS: readonly string[] = ["bank", "bankTx", "sales", "expenses", "receivables", "invoice", "bills", "goals", "budgets", "balances", "profit", "compare"];
 /** Facts only (the page turns them into words in the user's language) and the screen to open. */
-export type AssistantSource = { kind: SourceKind; path: string; from?: string; to?: string; count?: number; name?: string; amount?: number };
+export type AssistantSource = { kind: SourceKind; path: string; from?: string; to?: string; prevFrom?: string; prevTo?: string; count?: number; name?: string; amount?: number };
 
 /** At most this many links under one answer. */
 export const MAX_SOURCES = 6;
@@ -321,7 +426,7 @@ export function sourcesFromCalls(calls: readonly ToolCall[], mode: AssistantMode
   const out: AssistantSource[] = [];
   const seen = new Set<string>();
   const add = (s: AssistantSource) => {
-    const key = `${s.kind}|${s.path}|${s.from ?? ""}|${s.to ?? ""}`;
+    const key = `${s.kind}|${s.path}|${s.from ?? ""}|${s.to ?? ""}|${s.prevFrom ?? ""}`;
     if (seen.has(key) || out.length >= MAX_SOURCES) return;
     seen.add(key);
     out.push(s);
@@ -343,7 +448,16 @@ export function sourcesFromCalls(calls: readonly ToolCall[], mode: AssistantMode
         if ((num(o.count) ?? 0) > 0) add({ kind: "sales", path: "/reports", from, to, count: num(o.count) });
         break;
       case "get_expenses_summary":
-        if ((num(o.count) ?? arr(o.byCategory).length) > 0) add({ kind: "expenses", path: "/reports", from, to, count: num(o.count) });
+        if ((num(o.count) ?? arr(o.byCategory).length) > 0) add({ kind: "expenses", path: "/expenses", from, to, count: num(o.count) });
+        break;
+      case "get_profit":
+        if ((num(o.salesCount) ?? 0) > 0 || (num(o.expensesCount) ?? 0) > 0) add({ kind: "profit", path: "/reports", from, to });
+        break;
+      case "get_balances":
+        if (arr(o.accounts).length > 0) add({ kind: "balances", path: mode === "business" ? "/bank" : "/personal/bank" });
+        break;
+      case "compare_periods":
+        add({ kind: "compare", path: mode === "business" ? "/reports" : personalMonthPath(from, to), from, to, prevFrom: str(o.prevFrom) ?? str(c.input.prevFrom), prevTo: str(o.prevTo) ?? str(c.input.prevTo) });
         break;
       case "get_receivables": {
         const list = arr(o.invoices).map(obj);
@@ -374,10 +488,9 @@ export function parseSources(raw: unknown): AssistantSource[] {
   if (typeof raw !== "string" || !raw) return [];
   let v: unknown;
   try { v = JSON.parse(raw); } catch { return []; }
-  const kinds: readonly string[] = ["bank", "bankTx", "sales", "expenses", "receivables", "invoice", "bills", "goals", "budgets"];
-  return arr(v).map(obj).filter((s) => typeof s.kind === "string" && kinds.includes(s.kind) && typeof s.path === "string" && s.path.startsWith("/") && !s.path.startsWith("//"))
+  return arr(v).map(obj).filter((s) => typeof s.kind === "string" && SOURCE_KINDS.includes(s.kind) && typeof s.path === "string" && s.path.startsWith("/") && !s.path.startsWith("//"))
     .slice(0, MAX_SOURCES)
-    .map((s) => ({ kind: s.kind as SourceKind, path: s.path as string, from: str(s.from), to: str(s.to), count: num(s.count), name: str(s.name), amount: num(s.amount) }));
+    .map((s) => ({ kind: s.kind as SourceKind, path: s.path as string, from: str(s.from), to: str(s.to), prevFrom: str(s.prevFrom), prevTo: str(s.prevTo), count: num(s.count), name: str(s.name), amount: num(s.amount) }));
 }
 
 // ── The week, for the summary card ──

@@ -21,6 +21,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { useCopy, useLang } from "@/i18n/useI18n";
 import { intlLocale } from "@/i18n/lang";
 import { assistantCopy, type AssistantCopy } from "@/i18n/copy/assistant";
+import { sourceLabel } from "@/components/assistant/sources";
 import { appCopy } from "@/i18n/copy/app";
 import { personalCopy } from "@/i18n/copy/personal";
 import { budgetCategoryLabel } from "@/i18n/copy/budgets";
@@ -40,31 +41,6 @@ const SRC_LINK = `rounded text-xs font-semibold text-blue-600 underline underlin
 const money = (n: number) => formatCurrency(n);
 const money0 = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const NOTICE_ICON: Record<string, LucideIcon> = { review: Inbox, bill_late: AlertTriangle, bill_soon: Bell, owed: Users, budget_near: PieChart, budget_over: PieChart, tax_redo: FileText };
-
-/** "1–21 nov" inside one month, else "28 oct – 3 nov". */
-function rangeLabel(from: string | undefined, to: string | undefined, locale: string): string {
-  if (!from || !to) return "";
-  const d = (s: string) => new Date(`${s}T12:00:00`);
-  const month = (s: string) => d(s).toLocaleDateString(locale, { month: "short" }).replace(".", "");
-  if (from === to) return `${d(from).getDate()} ${month(from)}`;
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${d(from).getDate()}–${d(to).getDate()} ${month(to)}`;
-  return `${d(from).getDate()} ${month(from)} – ${d(to).getDate()} ${month(to)}`;
-}
-
-function sourceLabel(s: Source, t: AssistantCopy, locale: string): string {
-  const range = rangeLabel(s.from, s.to, locale);
-  switch (s.kind) {
-    case "bank": return t.source.bank(range);
-    case "bankTx": return t.source.bankTx(s.count ?? 0, range);
-    case "sales": return t.source.sales(range);
-    case "expenses": return t.source.expenses(range);
-    case "receivables": return t.source.receivables(s.count ?? 0);
-    case "invoice": return t.source.invoice(s.name ?? "", money(s.amount ?? 0));
-    case "bills": return t.source.bills(s.count ?? 0);
-    case "goals": return t.source.goals;
-    default: return t.source.budgets;
-  }
-}
 
 /** The assistant: a chat with sources, suggested questions, today's check and the week's summary, and the month's limit. */
 export default function Assistant() {

@@ -105,3 +105,30 @@ describe("salesWindow", () => {
     expect(salesWindow("2026-12-25", "2026-12-25").end.toISOString()).toBe("2026-12-26T06:00:00.000Z");
   });
 });
+
+describe("sources of the accountant's tools (owner, 2026-11-30)", () => {
+  it("profit and spending go to Reportes and Gastos, balances to Banco, a comparison carries both ranges", () => {
+    expect(sourcesFromCalls([
+      call("get_profit", { from: "2026-11-01", to: "2026-11-30" }, { from: "2026-11-01", to: "2026-11-30", salesCount: 24, expensesCount: 40, profit: 4534.4 }),
+      call("get_expenses_summary", { from: "2026-11-01", to: "2026-11-30" }, { from: "2026-11-01", to: "2026-11-30", count: 40, byCategory: [{}] }),
+      call("get_balances", {}, { accounts: [{}], totals: {} }),
+      call("compare_periods", { from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-01", prevTo: "2026-10-31" }, { from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-01", prevTo: "2026-10-31" }),
+    ], "business")).toEqual([
+      { kind: "profit", path: "/reports", from: "2026-11-01", to: "2026-11-30" },
+      { kind: "expenses", path: "/expenses", from: "2026-11-01", to: "2026-11-30", count: 40 },
+      { kind: "balances", path: "/bank" },
+      { kind: "compare", path: "/reports", from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-01", prevTo: "2026-10-31" },
+    ]);
+  });
+  it("personal: balances go to Banco, a comparison to that month's Movimientos; and they survive being saved", () => {
+    const s = sourcesFromCalls([
+      call("get_balances", {}, { accounts: [{}] }),
+      call("compare_periods", { from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-01", prevTo: "2026-10-31" }, {}),
+    ], "personal");
+    expect(s).toEqual([
+      { kind: "balances", path: "/personal/bank" },
+      { kind: "compare", path: "/personal/transactions?year=2026&month=11", from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-01", prevTo: "2026-10-31" },
+    ]);
+    expect(parseSources(JSON.stringify(s))).toEqual(s);
+  });
+});

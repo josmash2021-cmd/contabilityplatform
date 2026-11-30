@@ -94,7 +94,7 @@ async function serviceRows(db: Db, userId: number, where: ReturnType<typeof comp
 type Agg = { total: Numeric; count: Numeric };
 const one = (rows: Agg[]) => ({ total: sumMoney([rows[0]?.total]), count: toNumber(rows[0]?.count) });
 
-async function salesTotals(db: Db, userId: number, range: DateRange, tz: number) {
+export async function salesTotals(db: Db, userId: number, range: DateRange, tz: number) {
   const rows: Agg[] = await db.select({ total: sql<Numeric>`COALESCE(SUM(${sales.total}), 0)`, count: sql<Numeric>`COUNT(*)` })
     .from(sales).where(completedSalesIn(userId, range, tz));
   return one(rows);
@@ -119,7 +119,7 @@ async function orEmpty<T>(q: () => Promise<T>, empty: T): Promise<T> {
 }
 
 /** Every spending item between two days (loaded a few days wider, so a bank charge can meet its expense). */
-async function loadSpend(db: Db, userId: number, range: DateRange, today: string, opts: { logos?: boolean } = {}): Promise<SpendItem[]> {
+export async function loadSpend(db: Db, userId: number, range: DateRange, today: string, opts: { logos?: boolean } = {}): Promise<SpendItem[]> {
   const loadFrom = spendAddDays(range.startDate, -(PAIR_DAYS_AFTER + 1));
   const loadTo = spendAddDays(range.endDate, PAIR_DAYS_AFTER + 1);
   type ExpRow = { id: number; description: string; category: string; subcategory: string | null; amount: string; paymentMethod: PayMethod; date: string; receipt: string | null };
@@ -223,7 +223,7 @@ async function loadSpend(db: Db, userId: number, range: DateRange, today: string
 }
 
 /** Spending grouped by Gastos' category, as mergeCategories wants it. */
-function spendByCategory(items: readonly SpendItem[]): CategoryRow[] {
+export function spendByCategory(items: readonly SpendItem[]): CategoryRow[] {
   const by = new Map<string, { cents: number; count: number }>();
   for (const i of items) {
     const a = by.get(i.category) ?? { cents: 0, count: 0 };
@@ -233,9 +233,9 @@ function spendByCategory(items: readonly SpendItem[]): CategoryRow[] {
   }
   return [...by.entries()].map(([category, a]) => ({ category, total: fromCents(a.cents), count: a.count }));
 }
-const spendSum = (items: readonly SpendItem[]) => fromCents(items.reduce((s, i) => s + i.amountCents, 0));
+export const spendSum = (items: readonly SpendItem[]) => fromCents(items.reduce((s, i) => s + i.amountCents, 0));
 /** A business bank charge that no expense records (Gastos counts it; the books don't have it yet). */
-const isUnbookedBank = (i: SpendItem) => i.source === "bank";
+export const isUnbookedBank = (i: SpendItem) => i.source === "bank";
 /** The client's local day from its UTC offset (Gastos' "today": only Por revisar's window uses it). */
 const localToday = (tz: number) => new Date(Date.now() + tz * 3_600_000).toISOString().slice(0, 10);
 

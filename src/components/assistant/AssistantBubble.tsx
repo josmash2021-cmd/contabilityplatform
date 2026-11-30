@@ -26,12 +26,18 @@ import { offerLine, planFor, type TaskCtx } from "./tasks";
 import { goalScript, type GoalResult } from "./goalScript";
 import { Buddy } from "./buddy";
 import { BubbleOrb, drawStill } from "./orb";
+import { sourceLabel, type SourceFacts } from "./sources";
+import { assistantCopy } from "@/i18n/copy/assistant";
 import "./bubble.css";
 
 /** "Hazlo por mí" in their own words: the task starts at once, without the buttons. */
 const DO_IT = /\bh[aá]z(lo|melo|me)\b|\bpor m[ií]\b|\bdo it\b|\bfor me\b/i;
 
-type Msg = { id: number; role: "me" | "bot"; text: string; task?: BubbleTask | null; report?: BubbleReport | null; used?: boolean; reported?: "sending" | "sent"; lang?: Lang };
+type Msg = {
+  id: number; role: "me" | "bot"; text: string; task?: BubbleTask | null; report?: BubbleReport | null; used?: boolean; reported?: "sending" | "sent"; lang?: Lang;
+  /** Where the answer's numbers came from (the screens), named in the answer's language. */
+  sources?: SourceFacts[];
+};
 
 let nextId = 1;
 
@@ -217,7 +223,7 @@ export function AssistantBubble({ mode, onGo, hidden }: { mode: "business" | "pe
       // They said "hazlo por mí" (or the assistant saw a direct order): "Okey, empiezo a hacerlo" and it starts.
       const now = !!r.task && (r.start || DO_IT.test(question));
       const said: Lang = r.lang === "es" || r.lang === "en" ? r.lang : lang;
-      const id = add({ role: "bot", text: r.answer, task: r.task ?? null, report: r.report ?? null, used: now, lang: said });
+      const id = add({ role: "bot", text: r.answer, task: r.task ?? null, report: r.report ?? null, used: now, lang: said, sources: r.sources ?? [] });
       void utils.assistant.status.invalidate();
       if (now && r.task) { const task = r.task; window.setTimeout(() => void runTask(id, task, "auto", said), 1300); }
     } catch (e) {
@@ -281,6 +287,9 @@ export function AssistantBubble({ mode, onGo, hidden }: { mode: "business" | "pe
     });
   };
 
+  /** A source opens its screen; on phones the sheet steps aside so they see it. */
+  const openSource = (path: string) => { if (phone) setOpen(false); goRef.current(path); };
+
   const asked = msgs.some((m) => m.role === "me");
   const sugg = t.sugg[pathname] ?? t.sugg[mode] ?? [];
   const left = st && st.limit > 0 && st.remaining > 0 && st.remaining <= 5 ? t.left(st.remaining) : null;
@@ -316,6 +325,17 @@ export function AssistantBubble({ mode, onGo, hidden }: { mode: "business" | "pe
           {msgs.map((m) => (
             <div key={m.id} className={cn("ab-m", m.role === "me" ? "ab-me" : "ab-bot")}>
               {m.text}
+              {m.sources && m.sources.length > 0 && (
+                <div className="ab-src" data-bubble-sources="">
+                  {assistantCopy[m.lang ?? lang].sources}{" "}
+                  {m.sources.map((s, i) => (
+                    <span key={`${s.kind}-${s.path}-${s.from ?? ""}-${i}`}>
+                      {i > 0 && " · "}
+                      <button type="button" onClick={() => openSource(s.path)}>{sourceLabel(s, assistantCopy[m.lang ?? lang], intlLocale(m.lang ?? lang))}</button>
+                    </span>
+                  ))}
+                </div>
+              )}
               {m.task && !m.used && (
                 <div>
                   {offerLine(m.task, m.lang ? ctxIn(m.lang) : ctx) && <span className="mt-1.5 block text-[12.5px] font-medium text-slate-500">{offerLine(m.task, m.lang ? ctxIn(m.lang) : ctx)}</span>}
