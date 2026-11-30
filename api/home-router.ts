@@ -3,8 +3,9 @@
 // with plain, written-down rules; nothing is guessed by a model.
 //
 // Definitions, the same as the rest of the app:
-// - "Ganancia" (what's left) = completed sales − recorded expenses (the expenses table), like Reportes
-//   (api/reports-router.ts incomeStatement). Bank movements aren't counted there, so not here either.
+// - "Ganancia" (what's left) = completed sales − Gastos' total (recorded expenses + business bank charges nobody
+//   recorded yet: loadSpend, api/reports-router.ts), exactly like Reportes' incomeStatement (owner, 2026-11-30).
+//   "Esto notamos" and the month's categories come from the same items.
 // - Sales carry a timestamp and are read on the user's local day (tzOffsetHours); expenses and bills
 //   carry a calendar day.
 // - Month over month compares this month so far with the same days of last month (Nov 1–21 against
@@ -37,6 +38,8 @@ import { addDays, anchorDayOf, daysInMonth, nextPeriodDate, type Frequency } fro
 import { DEFAULT_TERMS, dueDateFor } from "./lib/invoices";
 import { daysBetween, effectiveToday, summarizeBills, toCents, utcToday } from "./lib/vendors";
 import { withMerchantLogos } from "./lib/merchantLogos";
+import { loadSpend } from "./reports-router";
+import type { SpendItem } from "./lib/expenses";
 
 type Db = ReturnType<typeof getDb>;
 type InvoiceList = Awaited<ReturnType<ReturnType<typeof invoicesRouter.createCaller>["list"]>>;
@@ -161,8 +164,6 @@ async function orEmpty<T>(read: () => Promise<T[]>): Promise<T[]> {
 type SalesRow = { cur: string; prev: string; curCount: number | string };
 type DayRow = { day: string; total: string; n: number | string };
 type ClientRow = { name: string; total: string; n: number | string };
-type CatRow = { category: string; cur: string; prev: string; curCount: number | string };
-type MerchantRow = { merchant: string | null; total: string };
 type CustomerRow = { name: string | null; lastName: string | null; email: string | null; phone: string | null };
 type BillRow = { id: number; vendorName: string | null; amount: string; dueDate: string };
 type RecurringRow = { id: number; customerName: string | null; total: string; frequency: Frequency; startDate: string; nextDate: string; endDate: string | null };
@@ -172,17 +173,18 @@ export type Insight =
   | { kind: "topCategory"; category: string; current: number; merchant: string | null; merchantTotal: number; logoUrl: string | null }
   | { kind: "topClient"; customer: string; total: number; count: number };
 
-async function topMerchant(db: Db, userId: number, category: string, range: Range): Promise<{ merchant: string | null; merchantTotal: number; logoUrl: string | null }> {
-  // A bill payment's expense keeps the vendor in `subcategory`; everything else names the merchant in `description`.
-  const who = sql<string | null>`CASE WHEN ${expenses.category} = ${BILL_EXPENSE_CATEGORY} AND COALESCE(${expenses.subcategory}, '') <> '' THEN ${expenses.subcategory} ELSE ${expenses.description} END`;
-  const rows: MerchantRow[] = await db.select({ merchant: who, total: sql<string>`SUM(${expenses.amount})` }).from(expenses)
-    .where(and(eq(expenses.createdBy, userId), eq(expenses.category, category), sql`${expenses.date} BETWEEN ${range.from} AND ${range.to}`))
-    .groupBy(who).orderBy(sql`SUM(${expenses.amount}) DESC`).limit(1);
-  const top = rows[0];
-  const merchant = top?.merchant?.trim() || null;
-  if (!merchant) return { merchant: null, merchantTotal: 0, logoUrl: null };
-  const [withLogo] = await withMerchantLogos(db, [{ merchantName: merchant, description: merchant }]);
-  return { merchant, merchantTotal: cents(top.total) / 100, logoUrl: withLogo?.logoUrl ?? null };
+/** The merchant or vendor that took most of a category in a range, from Gastos' items (recorded + bank). */
+async function topMerchant(db: Db, items: readonly SpendItem[], category: string, range: Range): Promise<{ merchant: string | null; merchantTotal: number; logoUrl: string | null }> {
+  const by = new Map<string, number>();
+  for (const i of items) {
+    if (i.category !== category || i.date < range.from || i.date > range.to) continue;
+    const who = i.who.trim();
+    if (who) by.set(who, (by.get(who) ?? 0) + i.amountCents);
+  }
+  const top = [...by.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  if (!top) return { merchant: null, merchantTotal: 0, logoUrl: null };
+  const [withLogo] = await withMerchantLogos(db, [{ merchantName: top[0], description: top[0] }]);
+  return { merchant: top[0], merchantTotal: top[1] / 100, logoUrl: withLogo?.logoUrl ?? null };
 }
 
 export const homeRouter = createRouter({
@@ -209,16 +211,21 @@ export const homeRouter = createRouter({
         prev: sql<string>`COALESCE(SUM(CASE WHEN ${localDay} BETWEEN ${previous.from} AND ${previous.to} THEN ${sales.total} END), 0)`,
         curCount: sql<string>`COALESCE(SUM(CASE WHEN ${localDay} BETWEEN ${current.from} AND ${current.to} THEN 1 END), 0)`,
       }).from(sales).where(and(completed, near(previous.from, current.to))) as SalesRow[])[0];
-      const catRows: CatRow[] = await db.select({
-        category: expenses.category,
-        cur: sql<string>`COALESCE(SUM(CASE WHEN ${expenses.date} BETWEEN ${current.from} AND ${current.to} THEN ${expenses.amount} END), 0)`,
-        prev: sql<string>`COALESCE(SUM(CASE WHEN ${expenses.date} BETWEEN ${previous.from} AND ${previous.to} THEN ${expenses.amount} END), 0)`,
-        curCount: sql<string>`COALESCE(SUM(CASE WHEN ${expenses.date} BETWEEN ${current.from} AND ${current.to} THEN 1 END), 0)`,
-      }).from(expenses).where(and(eq(expenses.createdBy, userId), sql`${expenses.date} BETWEEN ${previous.from} AND ${current.to}`))
-        .groupBy(expenses.category);
-      const cats: CategoryTotals[] = catRows.map((r) => ({
-        category: r.category, currentCents: cents(r.cur), previousCents: cents(r.prev), currentCount: num(r.curCount),
-      }));
+      // Spending = Gastos' total, as in Reportes (owner, 2026-11-30: "números que cuadran"): every recorded expense
+      // plus the business bank charges nobody recorded yet. It used to count only the recorded expenses, so Inicio
+      // said "te quedan" more than Reportes' profit.
+      const spend = await loadSpend(db, userId, { startDate: previous.from, endDate: current.to }, today);
+      const byCat = new Map<string, CategoryTotals>();
+      for (const i of spend) {
+        const inCur = i.date >= current.from && i.date <= current.to;
+        const inPrev = i.date >= previous.from && i.date <= previous.to;
+        if (!inCur && !inPrev) continue;
+        const c = byCat.get(i.category) ?? { category: i.category, currentCents: 0, previousCents: 0, currentCount: 0 };
+        if (inCur) { c.currentCents += i.amountCents; c.currentCount++; }
+        if (inPrev) c.previousCents += i.amountCents;
+        byCat.set(i.category, c);
+      }
+      const cats: CategoryTotals[] = [...byCat.values()];
       const salesCur = cents(salesAgg?.cur);
       const salesPrev = cents(salesAgg?.prev);
       const expCur = cats.reduce((a, c) => a + c.currentCents, 0);
@@ -329,12 +336,12 @@ export const homeRouter = createRouter({
       if (up) {
         insight = {
           kind: "categoryUp", category: up.category, pct: up.pct, current: up.currentCents / 100, previous: up.previousCents / 100,
-          ...(await topMerchant(db, userId, up.category, current)),
+          ...(await topMerchant(db, spend, up.category, current)),
         };
       } else {
         const top = [...cats].filter((c) => c.currentCents > 0).sort((a, b) => b.currentCents - a.currentCents)[0];
         if (top) {
-          insight = { kind: "topCategory", category: top.category, current: top.currentCents / 100, ...(await topMerchant(db, userId, top.category, current)) };
+          insight = { kind: "topCategory", category: top.category, current: top.currentCents / 100, ...(await topMerchant(db, spend, top.category, current)) };
         } else {
           const name = sql<string>`TRIM(${sales.customerName})`;
           const client = (await db.select({ name, total: sql<string>`SUM(${sales.total})`, n: sql<string>`COUNT(*)` }).from(sales)
