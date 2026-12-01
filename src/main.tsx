@@ -9,9 +9,15 @@ import { I18nProvider } from "@/i18n/I18nProvider"
 import { oneToastAtATime } from "@/lib/oneToast"
 import { reloadForNewVersion } from "@/lib/newVersion"
 import { warmingUp } from "@/lib/preloadPages"
+import { followTranslation, keepDomSafe } from "@/lib/translated"
 
 // One notification at a time: a new one replaces the one on screen.
 oneToastAtATime()
+
+// The browser's "Translate this page" (src/lib/translated.ts): a translated page never breaks, and translating into
+// Spanish or English opens our own words in that language.
+keepDomSafe()
+followTranslation()
 
 // Installed on the home screen (iPhone "Agregar a inicio", or an installed web app): the page fills the whole
 // screen, so it asks the phone for its safe areas (env(safe-area-inset-*)) and keeps the tab bar and sheets clear

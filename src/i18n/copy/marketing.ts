@@ -20,7 +20,7 @@ const es = {
   skip: "Saltar al contenido",
   hero: {
     titleA: "¿No sabes a dónde se va tu dinero?",
-    titleB: "La app te lo ordena.",
+    titleB: "Nuestro sistema es la solución.",
     text: "Conecta tu banco y la app separa lo del negocio de lo personal, y te dice cuánto ganas de verdad, en qué gastas y qué debes. En español, sin saber de contabilidad.",
     // The usual problems, said the way people say them, and what the app does about each (only what it does today).
     pains: {
@@ -539,7 +539,7 @@ const en: MarketingCopy = {
   skip: "Skip to content",
   hero: {
     titleA: "Not sure where your money goes?",
-    titleB: "The app puts it in order.",
+    titleB: "Our system is the solution.",
     text: "Connect your bank and the app separates business from personal, and tells you what you really make, what you spend on and what you owe. In English or Spanish, no accounting experience needed.",
     pains: {
       label: "Sound familiar?",

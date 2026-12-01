@@ -81,7 +81,7 @@ export function Hero({ c }: { c: C["hero"] }) {
         <div ref={words} className="text-center lg:text-left" data-hero-words="">
           <HeroEyebrow />
           {/* The problem, then the answer on its own line (owner, 2026-12-01). */}
-          <h1 id="hero-title" className="animate-hero-in text-4xl font-bold leading-[1.08] tracking-tight text-white [animation-delay:80ms] [text-wrap:balance] sm:text-5xl lg:text-[3.3rem]">
+          <h1 id="hero-title" className="animate-hero-in text-4xl font-bold leading-[1.08] tracking-tight text-white [animation-delay:80ms] [text-wrap:balance] sm:text-5xl lg:text-[3.3rem] lg:[@media(max-height:860px)]:text-[2.9rem]">
             {c.titleA}{" "}
             <span className="mt-1 block bg-gradient-to-r from-blue-300 to-blue-500 bg-clip-text text-transparent">{c.titleB}</span>
           </h1>
