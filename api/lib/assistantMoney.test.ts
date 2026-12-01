@@ -37,6 +37,8 @@ describe("bankTotals: the screens' numbers", () => {
     expect(countsOnScreens(row("expense", "transfer", 1), "personal")).toBe(true);
     expect(countsOnScreens(row("expense", "transfer", 1), "business")).toBe(false);
     expect(countsOnScreens(row("income", "card_payment", 1), "personal")).toBe(false);
+    // A pending copy left behind when it posted (marked a duplicate) isn't counted on either side.
+    expect(countsOnScreens(row("expense", "food", 1, { isDuplicate: 1 }), "personal")).toBe(false);
   });
 });
 

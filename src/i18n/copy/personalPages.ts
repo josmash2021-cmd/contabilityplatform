@@ -646,6 +646,7 @@ const es = {
     confirmedAll: (n: number) => (n === 1 ? "1 movimiento confirmado con su categoría." : `${n} movimientos confirmados con su categoría.`),
     undo: "Deshacer",
     newTag: "Nuevo",
+    pendingTag: "Pendiente",
     filteredEmpty: ["No hay movimientos así", "Prueba con otra palabra o quita los filtros."] as [string, string],
     dayOut: (amount: string) => `Salió ${amount} este día`,
     openRow: (name: string) => `Ver el detalle de ${name}`,
@@ -664,6 +665,7 @@ const es = {
       same: (n: number, who: string, total: string) => `${n} veces este mes en ${who}${total ? ` · ${total} en total` : ""}`,
       seeAll: (cat: string) => `Ver todo en ${cat}`,
       notSaved: "Este movimiento todavía se está guardando. Vuelve a abrirlo en un momento para cambiar su categoría.",
+      pendingNote: "Este movimiento todavía está pendiente en tu banco. Cuando el banco lo asiente, aparece en el día en que lo hiciste y ahí puedes cambiar su categoría o confirmarlo.",
     },
   },
 
@@ -956,6 +958,7 @@ const en: PersonalPagesCopy = {
     confirmedAll: (n: number) => (n === 1 ? "1 transaction confirmed with its category." : `${n} transactions confirmed with their category.`),
     undo: "Undo",
     newTag: "New",
+    pendingTag: "Pending",
     filteredEmpty: ["No transactions like that", "Try another word or clear the filters."],
     dayOut: (amount: string) => `${amount} out this day`,
     openRow: (name: string) => `See the details of ${name}`,
@@ -974,6 +977,7 @@ const en: PersonalPagesCopy = {
       same: (n: number, who: string, total: string) => `${n} times this month at ${who}${total ? ` · ${total} in total` : ""}`,
       seeAll: (cat: string) => `See everything in ${cat}`,
       notSaved: "This transaction is still being saved. Open it again in a moment to change its category.",
+      pendingNote: "This transaction is still pending at your bank. Once the bank posts it, it shows on the day you made it, and you can change its category or confirm it there.",
     },
   },
 

@@ -35,6 +35,8 @@ export type TxRow = {
   logoUrl: string | null;
   reviewed: boolean;
   manual: ManualTx | null;
+  /** Still pending at the bank: shown, not saved yet (it's saved, and can be changed or confirmed, once it posts). */
+  pending?: boolean;
 };
 
 /** A row as bank.getMonthData sends it (live Plaid rows or saved ones), read defensively. */
@@ -52,6 +54,7 @@ type RawBankTx = {
   accountNumber?: string | null;
   logoUrl?: string | null;
   isReconciled?: boolean | number | null;
+  pending?: boolean | null;
 };
 
 export function bankRow(x: RawBankTx, i: number): TxRow {
@@ -77,6 +80,7 @@ export function bankRow(x: RawBankTx, i: number): TxRow {
     logoUrl: typeof x.logoUrl === "string" ? x.logoUrl : null,
     reviewed: !!Number(x.isReconciled ?? 0),
     manual: null,
+    pending: x.pending === true,
   };
 }
 
@@ -96,7 +100,7 @@ export function makeDays(now: Date): Days {
 }
 
 /** "Nuevo": a saved bank movement nobody confirmed yet, inside the review window (same rule as review.count). */
-export const isNew = (r: TxRow, days: Days) => !r.manual && r.id !== null && !r.reviewed && r.day >= days.reviewFrom;
+export const isNew = (r: TxRow, days: Days) => !r.manual && !r.pending && r.id !== null && !r.reviewed && r.day >= days.reviewFrom;
 
 /** "Hoy · 19 nov", "Ayer · 18 nov", "lun 17 nov" (upper-cased by CSS where the prototype does). */
 export function dayLabel(day: string, date: unknown, days: Days, locale: string, words: { today: string; yesterday: string }): string {

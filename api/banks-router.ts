@@ -14,7 +14,7 @@ import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { bankAccounts, bankTransactions } from "@db/schema";
 import { bills, vendors } from "@db/vendorsSchema";
-import { determineTypeAndCategory, initPlaid, plaidBalance, plaidMerchantNameOf, takeOverPending } from "./bank-router";
+import { determineTypeAndCategory, initPlaid, modeOfUser, movementDay, plaidBalance, plaidMerchantNameOf, takeOverPending } from "./bank-router";
 import { rememberMerchantLogos, withMerchantLogos } from "./lib/merchantLogos";
 import { isBankOwnMovement } from "./lib/brand";
 import { displayNameOf } from "./lib/reviewEngine";
@@ -222,6 +222,8 @@ async function syncItem(db: Db, client: PlaidClient, userId: number, itemId: str
     // Settled movements only: a pending one gets a new id once it posts, so saving it too would count it twice.
     const fresh = all.filter((t) => t.transaction_id && !t.pending && !saved.has(t.transaction_id) && Math.abs(t.amount) > 0 && byPlaidId.has(t.account_id));
     let added = 0;
+    // Personal files a movement under the day of the purchase, business under the bank's posting day (movementDay).
+    const mode = fresh.length > 0 ? await modeOfUser(db, userId).catch(() => "business" as const) : "business";
     const built = fresh.map((t) => {
       const acc = byPlaidId.get(t.account_id)!;
       const { type, category } = determineTypeAndCategory(
@@ -230,7 +232,7 @@ async function syncItem(db: Db, client: PlaidClient, userId: number, itemId: str
       return {
         userId, bankAccountId: acc.id, bankName: acc.bankName, accountNumber: acc.accountNumber,
         // Noon UTC: the same calendar day whatever the server's time zone.
-        transactionDate: new Date(`${t.date}T12:00:00Z`), description: (t.name || "").slice(0, 255),
+        transactionDate: new Date(`${movementDay(t, mode)}T12:00:00Z`), description: (t.name || "").slice(0, 255),
         amount: Math.abs(t.amount).toFixed(2), plaidAmount: t.amount.toFixed(2), type, category: category.slice(0, 40),
         subcategory: t.personal_finance_category?.detailed || t.category?.[1] || null,
         plaidTransactionId: t.transaction_id, plaidCategory: t.personal_finance_category ? JSON.stringify(t.personal_finance_category) : null,

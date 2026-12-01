@@ -401,6 +401,7 @@ function TxLine({ row, fresh, acct, t, catLabel, onOpen }: {
           {acct && <span className="inline-flex min-w-0 items-center gap-1.5"><AccountLogo inst={acct.inst} fallbackName={acct.bank || acct.text} size={14} /><span className="truncate">{acct.text}</span></span>}
           {row.manual && <span className="rounded-full bg-blue-50 px-2 py-px text-[11px] font-medium text-blue-700">{t.manualTag}</span>}
           {fresh && <span className="inline-flex items-center gap-1.5 font-semibold text-blue-600"><i className="h-[7px] w-[7px] rounded-full bg-current" aria-hidden="true" />{t.newTag}</span>}
+          {row.pending && <span className="inline-flex items-center gap-1.5 font-medium text-slate-500" data-tx-pending=""><i className="h-[7px] w-[7px] rounded-full bg-slate-400" aria-hidden="true" />{t.pendingTag}</span>}
         </span>
       </span>
       <span className={cn("text-sm font-bold tabular-nums", row.isIn ? "text-emerald-600" : "text-slate-900")}>{row.isIn ? "+" : "−"}{money(row.amount, true)}</span>

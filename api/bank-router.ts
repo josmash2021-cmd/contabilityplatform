@@ -2,9 +2,9 @@ import { createRouter, authedQuery, adminQuery } from "./middleware";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./queries/connection";
-import { bankAccounts, bankTransactions, journalEntries, journalEntryLines, userCancelledSubscriptions, syncLogs, smartCategoryRules, type BankAccount, type BankTransaction } from "@db/schema";
+import { bankAccounts, bankTransactions, journalEntries, journalEntryLines, userCancelledSubscriptions, syncLogs, smartCategoryRules, users as usersTable, type BankAccount, type BankTransaction } from "@db/schema";
 import { eq, and, or, desc, sql, count, inArray } from "drizzle-orm";
-import { accountMode, bankLimit } from "./lib/plans";
+import { accountMode, bankLimit, type AccountMode } from "./lib/plans";
 import { lastPaidTier } from "./lib/planAccess";
 import { applyStoredReviews } from "./lib/bankReview";
 import { autoConfirmPending, storedReviewsFor, unreviewed } from "./review-router";
@@ -16,7 +16,7 @@ import { askBanksNow, balancesNow, heldBanks, type LiveClient } from "./lib/live
 import { rememberMerchantLogos, withMerchantLogos } from "./lib/merchantLogos";
 import { cleanAccountName, directLogoOf, plaidErrorCode, repairedName, trustedMerchantName } from "./lib/brand";
 import { CHAIN_CATEGORY, billFromPlaid, isCarWash, isGasStation, knownBill, knownChain, knownIncome, type KnownBill } from "./lib/bankRules";
-import { isDuplicateKey } from "./lib/dbErrors";
+import { isDuplicateKey, isMissingTable } from "./lib/dbErrors";
 import { bankInstitutionsTable } from "./lib/brandSchema";
 import type { AccountsGetRequest, AccountsGetResponse, Transaction, TransactionsGetRequest, TransactionsGetResponse } from "plaid";
 import { readFileSync } from "fs";
@@ -628,6 +628,66 @@ export async function connectionsOf(db: Db, userId: number, userAccounts: BankAc
 const plaidDay = (day: string | null | undefined) => (/^\d{4}-\d{2}-\d{2}$/.test(day ?? "") ? new Date(`${day}T12:00:00Z`) : new Date());
 
 /**
+ * The day a movement belongs to (owner, 2026-11-30: "hay transacciones viejas que salen de primero, como si fueran
+ * nuevas"). Plaid's `date` is the day the bank posted it, often days after the purchase (`authorized_date`).
+ * Personal: the day of the purchase, so it stays where the person remembers it and doesn't jump to the top when the
+ * bank posts it. Business: the posting day, like the bank statement, Cuadrar and an accountant's books.
+ */
+export function movementDay(tx: { date: string; authorized_date?: string | null }, mode: AccountMode): string {
+  const bought = tx.authorized_date;
+  return mode === "personal" && bought && /^\d{4}-\d{2}-\d{2}$/.test(bought) && bought <= tx.date ? bought : tx.date;
+}
+
+/** The account's side of the app, for the day its movements are filed under (movementDay). */
+export async function modeOfUser(db: Db, userId: number): Promise<AccountMode> {
+  // usersTable: a label in syncAllBankTransactions is called `users`, and the test runner renames imports.
+  const rows: Array<{ m: string | null }> = await db.select({ m: usersTable.modePreference }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  return accountMode(rows[0]?.m);
+}
+
+/**
+ * A settled movement saved twice: once while it was pending (its old Plaid id) and again when it posted (a new id),
+ * because the month's read saved the settled one before the sync could turn the pending row into it. The settled
+ * copy shows as new and unreviewed, the pending copy stays behind and DB totals count the money twice.
+ * Repair: if the settled copy has no history of its own (not reviewed, nothing logged, split or linked), it's removed
+ * and the pending row becomes the settled movement (takeOverPending), keeping its review; otherwise the pending copy
+ * is marked a duplicate (isDuplicate), so nothing counts it. Returns true when it repaired something.
+ */
+export async function mergePendingGhost(
+  db: Db, userId: number, tx: { transaction_id: string; pending_transaction_id?: string | null },
+  row: Parameters<typeof takeOverPending>[3],
+): Promise<boolean> {
+  const pendingId = tx.pending_transaction_id;
+  if (!pendingId || pendingId === tx.transaction_id) return false;
+  type Row = { id: number; plaidTransactionId: string | null; reference: string | null; isReconciled: boolean | number | null; isDuplicate: boolean | number | null };
+  const rows: Row[] = await db.select({
+    id: bankTransactions.id, plaidTransactionId: bankTransactions.plaidTransactionId, reference: bankTransactions.reference,
+    isReconciled: bankTransactions.isReconciled, isDuplicate: bankTransactions.isDuplicate,
+  }).from(bankTransactions).where(and(eq(bankTransactions.userId, userId), or(
+    inArray(bankTransactions.plaidTransactionId, [pendingId, tx.transaction_id]), inArray(bankTransactions.reference, [pendingId, tx.transaction_id]),
+  )));
+  const settled = rows.find((r) => r.plaidTransactionId === tx.transaction_id);
+  const ghost = rows.find((r) => r !== settled && (r.plaidTransactionId === pendingId || r.reference === pendingId));
+  if (!settled || !ghost || Number(ghost.isDuplicate) === 1) return false;
+  const used = async (q: ReturnType<typeof sql>) => {
+    try { return Number(((await db.execute(q)) as unknown as [Array<{ n: number | string }>])[0][0]?.n ?? 0) > 0; } catch (e) { if (isMissingTable(e)) return false; throw e; }
+  };
+  const sid = Number(settled.id);
+  const history = Number(settled.isReconciled) === 1
+    || await used(sql`SELECT COUNT(*) AS n FROM bankReviewLog WHERE bankTransactionId = ${sid}`)
+    || await used(sql`SELECT COUNT(*) AS n FROM bankAutoConfirms WHERE bankTransactionId = ${sid}`)
+    || await used(sql`SELECT COUNT(*) AS n FROM bankTransactionSplits WHERE bankTransactionId = ${sid}`)
+    || await used(sql`SELECT COUNT(*) AS n FROM expenseBankLinks WHERE bankTransactionId = ${sid}`)
+    || await used(sql`SELECT COUNT(*) AS n FROM bankReviewMatches WHERE bankTransactionId = ${sid}`);
+  if (history) {
+    await db.update(bankTransactions).set({ isDuplicate: true }).where(and(eq(bankTransactions.userId, userId), eq(bankTransactions.id, Number(ghost.id))));
+    return true;
+  }
+  await db.delete(bankTransactions).where(and(eq(bankTransactions.userId, userId), eq(bankTransactions.id, sid)));
+  return takeOverPending(db, userId, tx, row);
+}
+
+/**
  * Movements that a newer connection of the same bank brings and its older (shadowed) twin account already saved:
  * same day, amount (Plaid's sign) and description. They are the same real movements under another Plaid id, so
  * they aren't saved twice. Repeated identical movements are matched one for one. Returns the Plaid ids to skip.
@@ -704,13 +764,13 @@ function plaidCategoriesOf(tx: Pick<Transaction, "personal_finance_category" | "
  * A Plaid movement as the sync saves it: amount positive, plaidAmount with Plaid's sign (+ out, − in), the
  * account's name and last digits, imported from "plaid". Shared by the sync and the background job (api/boot.ts).
  */
-export function plaidTransactionRow(userId: number, account: Pick<BankAccount, "id" | "bankName" | "accountNumber">, tx: Transaction) {
+export function plaidTransactionRow(userId: number, account: Pick<BankAccount, "id" | "bankName" | "accountNumber">, tx: Transaction, mode: AccountMode = "business") {
   const plaidAmount = tx.amount;
   const { type, category } = determineTypeAndCategory(plaidAmount, plaidCategoriesOf(tx), tx.name || "");
   return {
     userId, bankAccountId: account.id,
     bankName: account.bankName, accountNumber: account.accountNumber,
-    transactionDate: plaidDay(tx.date), description: (tx.name || "").slice(0, 255),
+    transactionDate: plaidDay(movementDay(tx, mode)), description: (tx.name || "").slice(0, 255),
     amount: Math.abs(plaidAmount).toFixed(2), plaidAmount: plaidAmount.toFixed(2),
     type, category: category.slice(0, 40),
     subcategory: tx.personal_finance_category?.detailed || tx.category?.[1] || null,
@@ -962,7 +1022,7 @@ async function doSyncTransactions(ctx: any, year?: number, month?: number, speci
       try {
         if (Math.abs(tx.amount) === 0 || existingSet.has(tx.transaction_id)) { skipped++; continue; }
         const targetAccount = accountOf(tx, item);
-        const txData = plaidTransactionRow(userId, targetAccount, tx);
+        const txData = plaidTransactionRow(userId, targetAccount, tx, accountMode(ctx.user?.modePreference));
         if (await takeOverPending(db, userId, tx, txData)) { existingSet.add(tx.transaction_id); added++; continue; }
         console.log(`[SYNC] Inserting: "${tx.name}" | amount=${txData.amount} | category=${txData.category} | account=${targetAccount.bankName} (id=${targetAccount.id}) | bank=${item.key} | plaid_account=${tx.account_id}`);
         await db.insert(bankTransactions).values(txData);
@@ -1114,6 +1174,7 @@ export async function syncAllBankTransactions(opts: BgOptions = {}): Promise<{ b
     const startDate = new Date(now.getTime() - BG_SYNC_DAYS * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
     users: for (const { userId, accounts, items, shadowed } of await allUsersItems(db, opts.userIds)) {
+      const mode: AccountMode = await modeOfUser(db, userId).catch(() => "business" as const);
       // Accounts movements are saved under (an older duplicate of an account is left out: connectionsOf).
       const accountMap = new Map<string, BankAccount>();
       for (const acc of accounts) if (acc.plaidAccountId && !shadowed.has(acc.id)) accountMap.set(acc.plaidAccountId, acc);
@@ -1154,7 +1215,7 @@ export async function syncAllBankTransactions(opts: BgOptions = {}): Promise<{ b
             const account = accountMap.get(tx.account_id);
             if (!account || saved.has(tx.transaction_id) || twinSaved.has(tx.transaction_id)) continue;
             saved.add(tx.transaction_id);
-            const row = plaidTransactionRow(userId, account, tx);
+            const row = plaidTransactionRow(userId, account, tx, mode);
             if (await takeOverPending(db, userId, tx, row)) continue;
             values.push(row);
           }
@@ -1583,6 +1644,7 @@ export const bankRouter = createRouter({
     if (!await hasActiveBank(ctx.user.id)) return { transactions: [], income: "0", expense: "0", topExpense: "0", liveBalance: "0", monthName: "" };
     const db = getDb();
     const userId = ctx.user.id;
+    const mode = accountMode(ctx.user.modePreference);
     const { year, month, accountId } = input;
     const startStr = `${year}-${String(month).padStart(2, "0")}-01`;
     const endDay = new Date(year, month, 0).getDate();
@@ -1620,7 +1682,12 @@ export const bankRouter = createRouter({
     try {
       const client = items.length > 0 ? await initPlaid() : null;
       if (client) {
-        const fetched = await forEachItem(db, userId, items, (item) => fetchItemTransactions(client, item.token, startStr, endStr));
+        // Personal files a movement under its purchase day (movementDay), and a purchase of the 28th the bank posts on
+        // the 1st only comes in next month's range: ask up to 10 days more (never past today), then keep the month's days.
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const later = new Date(Date.parse(`${endStr}T12:00:00Z`) + 10 * 86_400_000).toISOString().slice(0, 10);
+        const fetchEnd = mode === "personal" && endStr < todayStr ? (later < todayStr ? later : todayStr) : endStr;
+        const fetched = await forEachItem(db, userId, items, (item) => fetchItemTransactions(client, item.token, startStr, fetchEnd));
         const live = fetched.filter(answered);
         const failed = fetched.filter((r) => !r.ok).map((r) => r.item);
         if (live.length > 0) {
@@ -1644,6 +1711,17 @@ export const bankRouter = createRouter({
           // Movements an older connection of the same bank already saved (another Plaid id): shown, not saved again.
           const twinSaved = await savedByOlderTwin(db, userId, shadowed, plaidTxs.map(({ pt, item }) => ({ tx: pt, accountId: accountOf(pt, item).id })));
 
+          // Pending rows older versions saved that have posted since: they become the settled movement (below).
+          const postedFrom = plaidTxs.flatMap(({ pt }) => (!pt.pending && pt.pending_transaction_id ? [pt.pending_transaction_id] : []));
+          const leftPending = new Set<string>();
+          if (postedFrom.length > 0) {
+            try {
+              const rowsLeft: Array<{ a: string | null; b: string | null }> = await db.select({ a: bankTransactions.plaidTransactionId, b: bankTransactions.reference }).from(bankTransactions)
+                .where(and(eq(bankTransactions.userId, userId), or(inArray(bankTransactions.plaidTransactionId, postedFrom), inArray(bankTransactions.reference, postedFrom))));
+              for (const r of rowsLeft) { if (r.a) leftPending.add(r.a); if (r.b) leftPending.add(r.b); }
+            } catch { /* the month still shows */ }
+          }
+
           // Map and save to DB (best effort)
           let mapped: any[] = [];
           for (const { pt, item } of plaidTxs) {
@@ -1656,7 +1734,8 @@ export const bankRouter = createRouter({
               bankAccountId: targetAcc.id,
               bankName: targetAcc.bankName,
               accountNumber: targetAcc.accountNumber,
-              transactionDate: pt.date ? new Date(pt.date) : new Date(),
+              // Personal: the day of the purchase, not of the bank's posting (movementDay).
+              transactionDate: pt.date ? new Date(movementDay(pt, mode)) : new Date(),
               description: pt.name,
               amount: String(absAmount.toFixed(2)),
               type,
@@ -1671,13 +1750,26 @@ export const bankRouter = createRouter({
               isReconciled: false,
               importedFrom: "plaid",
             };
-            mapped.push(txRow);
-            // Save to DB (cache) - ignore errors. The day as noon UTC; an existing row is updated only if it's this user's.
-            if (twinSaved.has(pt.transaction_id)) continue;
+            mapped.push({ ...txRow, pending: !!pt.pending });
+            // Save to DB (cache) - ignore errors. Settled movements only, like the sync (owner, 2026-11-30: a saved
+            // pending one came back on its posting day as a second, unreviewed row: "viejas que salen como nuevas").
+            // The day as noon UTC; an existing row is updated only if it's this user's, and moved to its day.
+            if (pt.pending || twinSaved.has(pt.transaction_id)) continue;
+            const day = plaidDay(movementDay(pt, mode));
+            const saveRow = { ...txRow, transactionDate: day };
+            if (pt.pending_transaction_id && leftPending.has(pt.pending_transaction_id)) {
+              // The pending row an older version saved becomes this movement, keeping its review.
+              try { if (await takeOverPending(db, userId, pt, saveRow)) continue; } catch { /* both saved already: repaired below */ }
+            }
             try {
-              await db.insert(bankTransactions).values({ ...txRow, transactionDate: plaidDay(pt.date) }).onDuplicateKeyUpdate({ set: ownRowUpdate(userId, targetAcc) });
+              await db.insert(bankTransactions).values(saveRow).onDuplicateKeyUpdate({
+                set: { ...ownRowUpdate(userId, targetAcc), transactionDate: sql`IF(${bankTransactions.userId} = ${userId}, ${day}, ${bankTransactions.transactionDate})` },
+              });
+              if (pt.pending_transaction_id && leftPending.has(pt.pending_transaction_id)) await mergePendingGhost(db, userId, pt, saveRow);
             } catch { /* ignore */ }
           }
+          // This month's days only (the range asked may run a few days past it: fetchEnd).
+          mapped = mapped.filter((t: { transactionDate: Date }) => { const d = t.transactionDate.toISOString().slice(0, 10); return d >= startStr && d <= endStr; });
           // The upsert above never touches isReconciled/category of a saved row. Movements the owner
           // already reviewed show their category, not the one recomputed here (api/lib/bankReview.ts).
           mapped = applyStoredReviews(mapped, await storedReviewsFor(db, userId, mapped.map((t: { plaidTransactionId: string }) => t.plaidTransactionId)));
@@ -1690,6 +1782,7 @@ export const bankRouter = createRouter({
                 eq(bankTransactions.userId, userId),
                 inArray(bankTransactions.bankAccountId, failedIds),
                 sql`${bankTransactions.transactionDate} BETWEEN ${startStr} AND ${endStr}`,
+                sql`COALESCE(${bankTransactions.isDuplicate}, 0) = 0`,
               ));
               mapped = [...mapped, ...saved];
             } catch (dbErr: unknown) {
@@ -1842,6 +1935,7 @@ export const bankRouter = createRouter({
   })).query(async ({ input, ctx }) => {
     if (!ctx.user) return [];
     const db = getDb();
+    const mode = accountMode(ctx.user.modePreference);
     const { category, year, month, accountId } = input;
 
     // Build date range if year/month provided
@@ -1916,7 +2010,7 @@ export const bankRouter = createRouter({
               bankAccountId: targetAcc.id,  // ← CORRECT bankAccountId
               bankName: targetAcc.bankName,
               accountNumber: targetAcc.accountNumber,
-              transactionDate: pt.date ? new Date(pt.date) : new Date(),
+              transactionDate: pt.date ? new Date(movementDay(pt, mode)) : new Date(),
               transactionTime: null,
               description: pt.name,
               amount: String(Math.abs(plaidAmount).toFixed(2)),
@@ -1935,9 +2029,12 @@ export const bankRouter = createRouter({
             };
             // Save to DB with correct bankAccountId (best effort; a saved row keeps its review and category, and
             // only this user's row is ever updated). The day is saved as noon UTC.
-            try {
-              await db.insert(bankTransactions).values({ ...row, transactionDate: plaidDay(pt.date) }).onDuplicateKeyUpdate({ set: ownRowUpdate(userId, targetAcc) });
-            } catch { /* ignore */ }
+            // Settled movements only (a pending one gets a new id once it posts: saving it made a second row).
+            if (!pt.pending) {
+              try {
+                await db.insert(bankTransactions).values({ ...row, transactionDate: plaidDay(movementDay(pt, mode)) }).onDuplicateKeyUpdate({ set: ownRowUpdate(userId, targetAcc) });
+              } catch { /* ignore */ }
+            }
             // Until it's matched with its saved row below, the Plaid id stands in as the row's id.
             found.push({ ...row, id: pt.transaction_id as string | number, logoUrl: directLogoOf(pt), createdAt: new Date() });
           }

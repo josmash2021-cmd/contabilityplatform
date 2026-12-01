@@ -105,7 +105,7 @@ export function TxDetailSheet({ row, onClose, monthRows, accounts, institutions,
           <section aria-labelledby="txd-cat">
             <h3 id="txd-cat" className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-500">{d.category}</h3>
             {row.id === null ? (
-              <p className="mt-2 rounded-xl bg-slate-100 px-3 py-2.5 text-sm text-slate-600">{d.notSaved}</p>
+              <p className="mt-2 rounded-xl bg-slate-100 px-3 py-2.5 text-sm text-slate-600">{row.pending ? d.pendingNote : d.notSaved}</p>
             ) : (
               <>
                 <p className="mt-1 text-xs text-slate-500">{d.categoryHint}</p>

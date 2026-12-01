@@ -49,9 +49,10 @@ export function countsOnScreens(row: BankRow, mode: MoneyMode): boolean {
   const type = row.type === "income" ? "income" : "expense";
   const category = (row.category ?? "").trim() || "other";
   if (category === "card_payment") return false;
+  // A copy of another movement (marked in Por revisar, or a pending row left behind when it posted): never counted.
+  if (row.isDuplicate === true || row.isDuplicate === 1) return false;
   if (mode === "personal") return true;
   if (type === "expense") return isBusinessSpending({ type, category, isDuplicate: row.isDuplicate ?? null });
-  if (row.isDuplicate === true || row.isDuplicate === 1) return false;
   return !OWN_TRANSFER.has(category);
 }
 

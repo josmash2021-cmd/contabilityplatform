@@ -332,7 +332,7 @@ function personalTools(db: Db, userId: number, today: string, record?: CallRecor
       run: async ({ from, to, prevFrom, prevTo }) => {
         const lo = from < prevFrom ? from : prevFrom, hi = to > prevTo ? to : prevTo;
         type Row = BankRow & { date: string };
-        const rows: Row[] = await db.select({ date: ymd(bankTransactions.transactionDate), type: bankTransactions.type, category: bankTransactions.category, amount: bankTransactions.amount, reviewed: bankTransactions.isReconciled })
+        const rows: Row[] = await db.select({ date: ymd(bankTransactions.transactionDate), type: bankTransactions.type, category: bankTransactions.category, amount: bankTransactions.amount, isDuplicate: bankTransactions.isDuplicate, reviewed: bankTransactions.isReconciled })
           .from(bankTransactions).where(and(eq(bankTransactions.userId, userId), sql`${bankTransactions.transactionDate} >= ${lo}`, sql`${bankTransactions.transactionDate} <= ${hi}`));
         const now = bankTotals(rows.filter((r) => r.date >= from && r.date <= to), "personal");
         const before = bankTotals(rows.filter((r) => r.date >= prevFrom && r.date <= prevTo), "personal");
