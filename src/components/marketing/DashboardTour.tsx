@@ -688,16 +688,22 @@ export function DashboardTour() {
   }, [playing]);
 
   // The newest notice (the bank's one before any), and the one this section just fired (for small screens).
+  // The month's report has its own card (bottom left), so the top one never says it too.
   let latest: Toast = "bank";
   let here: Toast | null = null;
   for (let k = at; k >= 0; k--) {
     const t = FRAMES[k].toast;
     if (!t) continue;
     if (FRAMES[k].view === view && !here) here = t;
+    if (t === "report") continue;
     latest = t;
     break;
   }
   if (still) here = null;
+  // The report's card shows only when the report is ready (owner, 2026-12-01: "debe aparecer cuando sea necesario"),
+  // from the moment it's downloaded until the tour leaves Reportes.
+  const reportAt = BEATS.reports.findIndex((b) => b.toast === "report");
+  const reportShown = !still && view === "reports" && frame.step >= reportAt;
 
   const go = (v: NavView) => setAt(START[v === "bank" ? "connect" : v]);
   const Screen = SCREENS[view];
@@ -758,12 +764,13 @@ export function DashboardTour() {
         )}
       </div>
 
-      {/* Notices beside the window (computers): the newest one, and the month's report. */}
-      <div className="absolute -right-4 -top-5 hidden animate-soft-float rounded-xl bg-white px-3.5 py-2.5 shadow-xl ring-1 ring-slate-900/5 md:block xl:-right-10">
+      {/* Notices beside the window (computers), always above it: the newest one, and the month's report when it's ready. */}
+      <div className="absolute -right-4 -top-5 z-40 hidden animate-soft-float rounded-xl bg-white px-3.5 py-2.5 shadow-xl ring-1 ring-slate-900/5 md:block xl:-right-10">
         <div key={latest} className="day-pop"><Notice p={p} toast={latest} /></div>
       </div>
-      <div className="absolute -bottom-6 -left-4 hidden animate-soft-float rounded-xl bg-white px-3.5 py-2.5 shadow-xl ring-1 ring-slate-900/5 [animation-delay:1.5s] md:block xl:-left-10">
-        <div className="flex items-center gap-2.5">
+      <div aria-hidden={!reportShown} data-tour-report={reportShown ? "on" : "off"}
+        className={`absolute -bottom-6 -left-4 z-40 hidden transition-[opacity,transform,filter] [transition-duration:700ms] [transition-timing-function:cubic-bezier(0.33,0,0.15,1)] md:block xl:-left-10 ${reportShown ? "translate-y-0 opacity-100 blur-0" : "pointer-events-none translate-y-3 opacity-0 blur-[2px]"}`}>
+        <div className="flex animate-soft-float items-center gap-2.5 rounded-xl bg-white px-3.5 py-2.5 shadow-xl ring-1 ring-slate-900/5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50"><FileText className="h-4 w-4 text-blue-600" /></span>
           <div>
             <p className="text-xs font-semibold text-slate-900">{p.reportTitle}</p>
