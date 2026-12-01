@@ -58,15 +58,10 @@ export function PageHero({ eyebrow, title, text, primary, secondary, visual, chi
 }
 
 /** A full site page: nav, the page's sections, the closing call to action and the footer. */
-export function SitePage({ children, title }: { children: ReactNode; /** Browser tab title. */ title: string }) {
+export function SitePage({ children, title }: { children: ReactNode; /** The page's name (the tab's title comes from src/lib/seo.ts: SeoHead). */ title: string }) {
   const c = useCopy(marketingCopy);
   useNoZoom(); // The site doesn't zoom (the app does).
-  useEffect(() => {
-    const prev = document.title;
-    document.title = `${title} · Personal & Business Solutions`;
-    window.scrollTo(0, 0);
-    return () => { document.title = prev; };
-  }, [title]);
+  useEffect(() => { window.scrollTo(0, 0); }, [title]);
   return (
     <div className="font-brand min-h-screen bg-white text-slate-900">
       <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow">

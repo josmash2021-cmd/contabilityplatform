@@ -7,6 +7,7 @@ import { ModeProvider } from "@/contexts/ModeContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PersonalBankGate } from "@/components/PersonalBankGate";
 import { HolidaySync } from "@/components/holiday/HolidaySync";
+import { SeoHead } from "@/components/SeoHead";
 // Public pages load with the first bundle so the site opens fast.
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
@@ -119,6 +120,7 @@ export default function App() {
   return (
     <ErrorBoundary resetKey={pathname}>
     <HolidaySync />
+    <SeoHead />
     <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* Public auth routes */}
