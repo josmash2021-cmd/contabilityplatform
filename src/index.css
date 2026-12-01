@@ -310,8 +310,6 @@ section[data-offscreen] *, section[data-offscreen] *::before, section[data-offsc
 }
 @keyframes sup-blink { 0%, 68%, 73%, 100% { transform: scaleY(1); } 70.5% { transform: scaleY(0.1); } }
 @keyframes sup-spark { 0%, 100% { opacity: 0.35; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.15); } }
-.sup-ring { animation: sup-ring 3.5s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
-@keyframes sup-ring { 0% { opacity: 0.5; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.6); } }
 .sup-panel-in { transform-origin: bottom right; animation: sup-panel-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes sup-panel-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: none; } }
 /* Closing: the same way back, a little quicker (the chat goes away once it ends; SupportBubble). */
@@ -325,7 +323,7 @@ section[data-offscreen] *, section[data-offscreen] *::before, section[data-offsc
   .tour-wait { animation: none; opacity: 0; }
   .sup-star { animation: none; opacity: 0; }
   .sup-face { animation: none; opacity: 1; }
-  .sup-eyes, .sup-spark, .sup-ring, .sup-panel-in, .sup-panel-out, .sup-teaser-in { animation: none; }
+  .sup-eyes, .sup-spark, .sup-panel-in, .sup-panel-out, .sup-teaser-in { animation: none; }
   .day-phone, .day-phone[data-in="true"] { opacity: 1; transform: none; transition: none; }
   .day-text { opacity: 1; transform: none; transition: none; }
   .day-float, .tap-ripple, .day-pop, .day-rise, .day-type, .day-fill { animation: none; }

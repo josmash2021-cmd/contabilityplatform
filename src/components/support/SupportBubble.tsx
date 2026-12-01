@@ -2,6 +2,8 @@
 // says a specialist will join in a few minutes (the admins are told), and from then on an agent can answer from
 // /admin/soporte. The visitor is known by a random key kept in this browser (api/support-router.ts).
 // Phones: the chat opens full screen. Words: src/i18n/copy/support.ts.
+// The bubble is the app's own (owner, 2026-12-01: "la burbuja de soporte de la página debe ser igual que el de la
+// app, mismo diseño"): the soap bubble with its star from orb.ts, at the app's sizes (56 phone, 66 computer).
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, Headphones, Mail, Sparkles, UserRound, X } from "lucide-react";
 import { trpc } from "@/providers/trpc";
@@ -10,7 +12,7 @@ import { supportCopy, type SupportCopy } from "@/i18n/copy/support";
 import { useMedia } from "@/hooks/useMedia";
 import { cn } from "@/lib/utils";
 import { fx } from "@/lib/fx";
-import { SupportIcon } from "./SupportIcon";
+import { BubbleOrb, drawStill } from "@/components/assistant/orb";
 
 const TOKEN_KEY = "pbs_support";
 const TEASER_KEY = "pbs_support_teaser";
@@ -50,8 +52,41 @@ function Linked({ text }: { text: string }) {
   );
 }
 
+/** The app's bubble, alive (the film and the star turn; still with reduced motion; no frames with the tab hidden). */
+function LiveOrb({ size }: { size: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const orb = useRef<BubbleOrb | null>(null);
+  const sizeRef = useRef(size);
+  useEffect(() => {
+    if (!ref.current) return;
+    const o = new BubbleOrb(ref.current, sizeRef.current);
+    orb.current = o;
+    return () => { o.destroy(); orb.current = null; };
+  }, []);
+  useEffect(() => { sizeRef.current = size; orb.current?.setSize(size); }, [size]);
+  return <canvas ref={ref} aria-hidden data-support-orb="" className="absolute inset-0 block h-full w-full rounded-full bg-white shadow-[0_12px_18px_-10px_rgba(30,58,138,0.5),0_1px_5px_rgba(37,99,235,0.16)] transition-shadow group-focus-visible:shadow-[0_0_0_3px_#fff,0_0_0_6px_#2563eb]" />;
+}
+
+/** The same bubble, small and still (the chat's header and the AI's lines), drawn once per size. */
+const stills = new Map<string, string>();
+function stillOrb(size: number): string {
+  const key = `${size}@${Math.min(window.devicePixelRatio || 1, 3)}`;
+  let url = stills.get(key);
+  if (!url) {
+    const cv = document.createElement("canvas");
+    drawStill(cv, size, true);
+    url = cv.toDataURL("image/png");
+    stills.set(key, url);
+  }
+  return url;
+}
+function StillOrb({ size }: { size: number }) {
+  const [src] = useState(() => stillOrb(size));
+  return <img src={src} alt="" aria-hidden width={size} height={size} className="block shrink-0 rounded-full bg-white shadow-[0_6px_12px_-6px_rgba(30,58,138,0.45)]" />;
+}
+
 function AiAvatar() {
-  return <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-[0_6px_14px_-6px_rgba(37,99,235,0.8)]"><Sparkles className="h-3.5 w-3.5" /></span>;
+  return <StillOrb size={28} />;
 }
 
 function AgentAvatar({ name }: { name: string }) {
@@ -127,6 +162,7 @@ export function SupportBubble({ enterAt }: { enterAt?: number } = {}) {
   const [closing, setClosing] = useState(false);
   const shown = open && !closing;
   const phone = useMedia("(max-width: 639px)");
+  const orbSize = phone ? 56 : 66;
   const utils = trpc.useUtils();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -262,9 +298,7 @@ export function SupportBubble({ enterAt }: { enterAt?: number } = {}) {
           <div aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-blue-600/40 blur-3xl" />
           <div aria-hidden className="pointer-events-none absolute -bottom-20 left-6 h-32 w-32 rounded-full bg-indigo-500/30 blur-3xl" />
           <div className="relative flex items-center gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/10 text-white ring-1 ring-white/15 backdrop-blur">
-              <SupportIcon className="h-6 w-6" />
-            </span>
+            <StillOrb size={40} />
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-semibold tracking-tight">{t.title}</p>
               <p className="flex items-center gap-1.5 truncate text-[12px] text-slate-300">
@@ -380,15 +414,13 @@ export function SupportBubble({ enterAt }: { enterAt?: number } = {}) {
             onClick={() => { hideTeaser(); if (shown) close(); else reopen(); }}
             aria-label={shown ? t.close : t.open}
             aria-expanded={shown}
-            className="group relative grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 text-white shadow-[0_18px_40px_-12px_rgba(37,99,235,0.75)] ring-1 ring-white/20 transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300"
+            style={{ width: orbSize, height: orbSize }}
+            className="group relative shrink-0 rounded-full bg-transparent transition-transform [transition-duration:500ms] [transition-timing-function:cubic-bezier(.34,1.45,.64,1)] [-webkit-tap-highlight-color:transparent] active:scale-[.9] active:[transition-duration:220ms] focus-visible:outline-none"
           >
-            {!shown && <span aria-hidden className="sup-ring pointer-events-none absolute inset-0 rounded-full ring-2 ring-blue-400/70" />}
-            <span className={cn("transition-transform duration-300", shown ? "rotate-90 scale-90" : "")}>
-              {shown ? <X className="h-6 w-6" /> : <SupportIcon className="h-7 w-7" />}
-            </span>
-            {!shown && (unread > 0
-              ? <span className="day-pop absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white ring-2 ring-white">{unread}</span>
-              : <span aria-hidden className="absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400 ring-2 ring-white" />)}
+            <LiveOrb size={orbSize} />
+            {!shown && unread > 0 && (
+              <span className="day-pop absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white ring-2 ring-white">{unread}</span>
+            )}
           </button>
         </div>
       )}
