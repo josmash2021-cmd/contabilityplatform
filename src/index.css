@@ -476,3 +476,36 @@ section[data-offscreen] *, section[data-offscreen] *::before, section[data-offsc
 @media (prefers-reduced-motion: reduce) {
   .mt-screen, .mt-screen[data-leaving="true"], .mt-box > *, .mt-gear, .mt-gear-rev, .mt-ping::after, .mt-remind::before { animation: none; }
 }
+
+/* ── Christmas (src/components/holiday, contracts/holiday.ts; owner, 2026-12-01: design E "Lazo y nieve") ──
+   The hat fades in and stays still; each ornament's thread unrolls from the top and the piece comes down with it out
+   of a blur, settles with a soft spring, then sways very slowly and a glint crosses it now and then; the bow pops in;
+   the gold lights behind only rise slowly (gradient only, no shape). Everything is still with reduced motion. */
+.hol-hat { animation: hol-fade .9s cubic-bezier(.33,0,.15,1) .5s both; filter: drop-shadow(0 1px 1.2px rgba(15,23,42,.3)); }
+@keyframes hol-fade { from { opacity: 0; } to { opacity: 1; } }
+.hol-orn { filter: drop-shadow(0 6px 7px rgba(2,6,23,.32)); }
+.hol-orn.hol-light { filter: drop-shadow(0 5px 6px rgba(15,23,42,.16)); }
+.hol-orn .hol-thr { animation: hol-thread .85s cubic-bezier(.33,0,.15,1) both; animation-delay: var(--d, .4s); }
+@keyframes hol-thread { from { stroke-dashoffset: var(--L); } to { stroke-dashoffset: 0; } }
+.hol-orn .hol-bob { transform-box: view-box; animation: hol-ball 1.4s both; animation-delay: var(--d, .4s); }
+@keyframes hol-ball {
+  0% { transform: translateY(calc(var(--L) * -1)) scale(.45); opacity: 0; filter: blur(4px); animation-timing-function: cubic-bezier(.33,0,.15,1); }
+  22% { opacity: 1; }
+  58% { transform: translateY(2.5px) scale(1.035); filter: blur(0); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  79% { transform: translateY(-1px) scale(.992); animation-timing-function: cubic-bezier(.45,0,.55,1); }
+  100% { transform: none; opacity: 1; filter: none; }
+}
+.hol-orn .hol-swing { transform-box: view-box; animation: hol-sway var(--t, 5.6s) ease-in-out infinite; animation-delay: calc(var(--d, .4s) + 1.4s); }
+@keyframes hol-sway { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(var(--a, 2deg)); } 75% { transform: rotate(calc(var(--a, 2deg) * -1)); } }
+.hol-orn .hol-glint { animation: hol-glint var(--gt, 8s) cubic-bezier(.45,0,.2,1) infinite; animation-delay: calc(var(--d, .4s) + 1.5s); }
+@keyframes hol-glint { 0% { transform: translateX(0); } 14%, 100% { transform: translateX(var(--gx)); } }
+.hol-bow { filter: drop-shadow(0 3px 4px rgba(80,10,10,.35)); transform-origin: 50% 45%; animation: hol-bow 1s cubic-bezier(.34,1.45,.64,1) both; animation-delay: var(--d, 1s); }
+@keyframes hol-bow { from { transform: scale(.3) rotate(-30deg); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+.hol-glow-in { animation: hol-fade 2.2s ease both; }
+.hol-glow { will-change: transform; animation: hol-rise var(--t, 24s) ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+@keyframes hol-rise { from { transform: translate3d(0, 34px, 0); } to { transform: translate3d(16px, -44px, 0); } }
+.hol-tree { animation: hol-pop .9s cubic-bezier(.34,1.45,.64,1) .9s both; }
+@keyframes hol-pop { from { transform: scale(0) rotate(-40deg); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hol-hat, .hol-orn .hol-thr, .hol-orn .hol-bob, .hol-orn .hol-swing, .hol-orn .hol-glint, .hol-bow, .hol-glow, .hol-glow-in, .hol-tree { animation: none !important; }
+}

@@ -16,6 +16,8 @@ import { getTrialInfo } from "./lib/trial";
 import { accountMode } from "./lib/plans";
 import { rowsOf, utcDate } from "./lib/support";
 import { readMaintenance, writeMaintenance } from "./lib/maintenance";
+import { holidayStatus, writeHolidayMode } from "./lib/holiday";
+import { HOLIDAY_MODES, type HolidayMode } from "../contracts/holiday";
 import { merchantsWithoutLogo } from "./lib/missingLogos";
 import { TRPCError } from "@trpc/server";
 import { msg } from "./lib/i18n";
@@ -669,6 +671,20 @@ export const adminRouter = createRouter({
 
   // ── Maintenance status (public: the customer's screen asks for it) ──
   maintenanceStatus: publicQuery.query(async () => readMaintenance(getDb())),
+
+  // ── Christmas (api/lib/holiday.ts): public, every page asks whether it's on today; the admin picks auto / on / off ──
+  holidayStatus: publicQuery.query(async () => holidayStatus(getDb())),
+  setHoliday: adminQuery
+    .input(z.object({ mode: z.enum(HOLIDAY_MODES as unknown as [HolidayMode, ...HolidayMode[]]) }))
+    .mutation(async ({ ctx, input }) => {
+      try {
+        await writeHolidayMode(getDb(), input.mode);
+        return holidayStatus(getDb());
+      } catch (e) {
+        console.error("[holiday] save:", e instanceof Error ? e.message : e);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: msg(ctx.lang, "holidayNotSaved") });
+      }
+    }),
 
   /** Admin · Sistema: the businesses people pay most that still have no logo (api/lib/missingLogos.ts). */
   merchantsWithoutLogo: adminQuery.query(async () => merchantsWithoutLogo(getDb())),

@@ -10,6 +10,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Reveal } from "@/components/marketing/Reveal";
 import { BusinessPhonePreview, ConnectStepPreview, NumbersStepPreview, PhonePreview, SignupStepPreview } from "@/components/marketing/Previews";
 import { DashboardTour } from "@/components/marketing/DashboardTour";
+import { HeroEyebrow, HeroGlow, HeroOrnaments, HeroSnow } from "@/components/holiday/HolidaySite";
 import { LANDING_PLAN_GROUPS, TRIAL_DAYS, annualPerMonth, type LandingGroup } from "@/components/marketing/content";
 import type { MarketingCopy } from "@/i18n/copy/marketing";
 
@@ -39,10 +40,13 @@ export function Hero({ c }: { c: C["hero"] }) {
         <div className="absolute right-[-8%] top-[14%] -m-[160px] h-[800px] w-[920px] bg-[radial-gradient(closest-side,rgba(99,102,241,0.24),rgba(99,102,241,0.084)_55%,transparent)] will-change-transform motion-safe:animate-aurora motion-safe:[animation-delay:-8s]" />
         <div className="absolute bottom-[-24%] left-[28%] -m-[170px] h-[780px] w-[1020px] bg-[radial-gradient(closest-side,rgba(34,211,238,0.12),rgba(34,211,238,0.042)_55%,transparent)] will-change-transform motion-safe:animate-aurora motion-safe:[animation-delay:-15s]" />
         <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-blue-400/30 to-transparent" />
+        <HeroGlow />
       </div>
+      <HeroOrnaments />
 
       <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-12 lg:px-8">
         <div className="text-center lg:text-left">
+          <HeroEyebrow />
           <h1 id="hero-title" className="animate-hero-in text-4xl font-bold leading-[1.08] tracking-tight text-white [animation-delay:80ms] sm:text-5xl lg:text-[3.6rem]">
             {c.titleA}{" "}
             <span className="bg-gradient-to-r from-blue-300 to-blue-500 bg-clip-text text-transparent">{c.titleB}</span>
@@ -71,6 +75,7 @@ export function Hero({ c }: { c: C["hero"] }) {
           <DashboardTour />
         </div>
       </div>
+      <HeroSnow />
     </section>
   );
 }

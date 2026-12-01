@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation, useSearchParams } from "react-router";
 import { Check, Lock, ShieldCheck, X } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { FestiveLogo } from "@/components/holiday/FestiveLogo";
 import { AuthShowcase } from "@/components/marketing/AuthShowcase";
 import { SupportBubble } from "@/components/support/SupportBubble";
 import { TRIAL_DAYS } from "@/components/marketing/content";
@@ -31,7 +31,7 @@ export default function AuthLayout() {
         <div data-fx="glow" style={fx(420)} className="pointer-events-none absolute -bottom-40 -left-24 h-[380px] w-[380px] rounded-full bg-indigo-300/20 blur-[110px]" />
 
         <Link to="/" viewTransition data-fx="slide" style={fx(100)} className="relative inline-flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-          <Logo className="h-9 w-9 text-blue-600" />
+          <FestiveLogo className="h-9 w-9 text-blue-600" />
           <span className="block text-base font-semibold text-slate-900">Personal &amp; Business Solutions</span>
         </Link>
 
@@ -70,7 +70,7 @@ export default function AuthLayout() {
       <div className="flex min-h-screen flex-col">
         <div className="flex items-center justify-between gap-3 px-5 py-5 sm:px-10">
           <Link to="/" viewTransition data-fx="slide" style={fx(80)} className="inline-flex items-center gap-2 lg:hidden">
-            <Logo className="h-8 w-8" />
+            <FestiveLogo className="h-8 w-8" />
             <span className="text-[15px] font-semibold text-slate-900">Personal &amp; Business Solutions</span>
           </Link>
           <div className="ml-auto flex items-center gap-2">

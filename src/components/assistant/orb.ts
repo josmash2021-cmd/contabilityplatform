@@ -25,6 +25,36 @@ const LINES: [number, number, string, number, number][] = [
   [0.38, 2.3, "96,165,250", 0.45, 0.034],
 ];
 
+/** The wave in gold, for Christmas. */
+const GOLD_LINES: [number, number, string, number, number][] = [
+  [1, 0, "217,155,35", 0.95, 0.055],
+  [-0.62, 1.1, "148,163,184", 0.6, 0.04],
+  [0.38, 2.3, "245,184,61", 0.45, 0.034],
+];
+/** The snowflakes inside at Christmas: where across, where in their fall, how fast (a fall every 11–20 s), how big. */
+const FLAKES = [
+  { x: -0.5, p: 0.05, v: 0.07, r: 0.06 }, { x: 0.32, p: 0.31, v: 0.055, r: 0.07 }, { x: -0.12, p: 0.58, v: 0.08, r: 0.05 },
+  { x: 0.56, p: 0.83, v: 0.06, r: 0.055 }, { x: -0.32, p: 0.42, v: 0.065, r: 0.065 }, { x: 0.1, p: 0.12, v: 0.09, r: 0.045 },
+  { x: 0.42, p: 0.66, v: 0.05, r: 0.06 }, { x: -0.6, p: 0.74, v: 0.075, r: 0.05 }, { x: 0.22, p: 0.94, v: 0.06, r: 0.065 },
+  { x: -0.2, p: 0.22, v: 0.052, r: 0.055 }, { x: 0.62, p: 0.47, v: 0.085, r: 0.045 },
+];
+
+// ── The theme (owner, 2026-12-01, "Dorada con nieve"): at Christmas the star is gold and snowflakes fall inside, like a
+// snow globe. Set by src/components/holiday/HolidaySync.tsx; every bubble already drawn redraws itself.
+export type OrbTheme = "default" | "holiday";
+let theme: OrbTheme = "default";
+const themeListeners = new Set<() => void>();
+export function getOrbTheme(): OrbTheme { return theme; }
+export function setOrbTheme(next: OrbTheme) {
+  if (next === theme) return;
+  theme = next;
+  themeListeners.forEach((f) => f());
+}
+export function onOrbTheme(f: () => void): () => void {
+  themeListeners.add(f);
+  return () => { themeListeners.delete(f); };
+}
+
 /** What moves the drawing: time, the film's turn, the voice (level, slow energy), the wave and its own phase. */
 export type OrbState = { t: number; ph: number; lvl: number; en: number; wave: number; wph: number };
 /** At rest and in still pictures: the star stands straight (a quarter turn = 3.5 s of its 14 s turn). */
@@ -66,6 +96,8 @@ export class OrbDrawing {
   private maskGrad: CanvasGradient | null = null;
   private glowGrad: CanvasGradient | null = null;
   private starGrad: CanvasGradient | null = null;
+  private gold = false;
+  private globe = false;
 
   private cv: HTMLCanvasElement;
   private withStar: boolean;
@@ -94,8 +126,11 @@ export class OrbDrawing {
     g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
     g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.5, "rgba(255,255,255,.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
     this.glowGrad = g;
+    this.gold = theme === "holiday";
+    this.globe = this.gold && this.withStar;
     g = c.createLinearGradient(0, 0, 24, 24);
-    g.addColorStop(0, "#60a5fa"); g.addColorStop(0.5, "#3b82f6"); g.addColorStop(1, "#64748b");
+    if (this.gold) { g.addColorStop(0, "#fde68a"); g.addColorStop(0.5, "#f5b83d"); g.addColorStop(1, "#b7791f"); }
+    else { g.addColorStop(0, "#60a5fa"); g.addColorStop(0.5, "#3b82f6"); g.addColorStop(1, "#64748b"); }
     this.starGrad = g;
     this.buildStatic();
   }
@@ -201,8 +236,8 @@ export class OrbDrawing {
     if (wv > 0.01) {
       const A = (0.05 + 0.17 * g.en) * wv, N = 56;
       c.save(); c.lineCap = "round";
-      c.shadowColor = `rgba(59,130,246,${(0.35 * wv).toFixed(3)})`; c.shadowBlur = Math.max(2, 0.12 * R);
-      for (const [k, off, rgb, alpha, width] of LINES) {
+      c.shadowColor = this.gold ? `rgba(183,121,31,${(0.35 * wv).toFixed(3)})` : `rgba(59,130,246,${(0.35 * wv).toFixed(3)})`; c.shadowBlur = Math.max(2, 0.12 * R);
+      for (const [k, off, rgb, alpha, width] of this.gold ? GOLD_LINES : LINES) {
         const wg = c.createLinearGradient(-0.72, 0, 0.72, 0);
         wg.addColorStop(0, `rgba(${rgb},0)`); wg.addColorStop(0.5, `rgba(${rgb},${(alpha * wv).toFixed(3)})`); wg.addColorStop(1, `rgba(${rgb},0)`);
         c.beginPath();
@@ -224,14 +259,35 @@ export class OrbDrawing {
       c.scale(k, k);
       c.translate(-12, -12);
       c.globalAlpha = 0.96 * (1 - wv);
-      c.shadowColor = "rgba(37,99,235,.4)"; c.shadowBlur = Math.max(2, 0.14 * R); c.shadowOffsetY = Math.max(1, 0.04 * R);
+      c.shadowColor = this.gold ? "rgba(183,121,31,.45)" : "rgba(37,99,235,.4)"; c.shadowBlur = Math.max(2, 0.14 * R); c.shadowOffsetY = Math.max(1, 0.04 * R);
       c.fillStyle = this.starGrad; c.fill(star);
       c.restore();
     }
+    if (this.globe) this.snowInside(c, g.t);
     c.restore();
 
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
     c.drawImage(this.over, 0, 0);
+  }
+
+  /** Christmas: a little snow resting at the bottom and snowflakes falling (in the bubble's own units, clipped to it). */
+  private snowInside(c: CanvasRenderingContext2D, t: number) {
+    const R = this.R;
+    const sg = c.createLinearGradient(0, 0.6, 0, 1);
+    sg.addColorStop(0, "rgba(255,255,255,0)"); sg.addColorStop(0.38, "rgba(255,255,255,.82)"); sg.addColorStop(1, "rgba(241,245,249,.95)");
+    c.save();
+    c.fillStyle = sg; c.beginPath(); c.ellipse(0, 1.03, 1.05, 0.36, 0, 0, TAU); c.fill();
+    c.lineCap = "round";
+    const thin = Math.max(0.6, 0.65 * this.dpr) / R, wide = Math.max(1, 1.3 * this.dpr) / R;
+    FLAKES.forEach((f, i) => {
+      const p = (f.p + t * f.v) % 1, y = -0.84 + p * 1.56, x = f.x + Math.sin(t * 1.2 + i * 1.7) * 0.05, turn = t * 0.5 + i;
+      const alpha = Math.min(1, p * 8, (1 - p) * 5);
+      const arms = () => { c.beginPath(); for (let k = 0; k < 3; k++) { const a = turn + (k * Math.PI) / 3; c.moveTo(x - Math.cos(a) * f.r, y - Math.sin(a) * f.r); c.lineTo(x + Math.cos(a) * f.r, y + Math.sin(a) * f.r); } c.stroke(); };
+      c.globalAlpha = alpha;
+      c.strokeStyle = "rgba(100,116,139,.32)"; c.lineWidth = wide; arms();
+      c.strokeStyle = "#ffffff"; c.lineWidth = thin; arms();
+    });
+    c.restore();
   }
 }
 
@@ -267,6 +323,7 @@ export class BubbleOrb {
   private waveOn = false;
   private reduce = reduceMotion();
   private host: HTMLElement | null;
+  private offTheme: () => void = () => {};
 
   private cv: HTMLCanvasElement;
 
@@ -280,6 +337,7 @@ export class BubbleOrb {
     this.host?.addEventListener("pointerleave", this.onLeave);
     document.addEventListener("visibilitychange", this.onVis);
     window.addEventListener("resize", this.onResize);
+    this.offTheme = onOrbTheme(() => { this.d.build(this.d.css); this.d.render(this.g); });
     this.start();
   }
 
@@ -310,6 +368,7 @@ export class BubbleOrb {
   }
   destroy() {
     this.stop();
+    this.offTheme();
     this.host?.removeEventListener("pointerenter", this.onEnter);
     this.host?.removeEventListener("pointerleave", this.onLeave);
     document.removeEventListener("visibilitychange", this.onVis);

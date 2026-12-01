@@ -4,7 +4,7 @@
 // Phones: the chat opens full screen. Words: src/i18n/copy/support.ts.
 // The bubble is the app's own (owner, 2026-12-01: "la burbuja de soporte de la página debe ser igual que el de la
 // app, mismo diseño"): the soap bubble with its star from orb.ts, at the app's sizes (56 phone, 66 computer).
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, Headphones, Mail, Sparkles, UserRound, X } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useCopy } from "@/i18n/useI18n";
@@ -12,7 +12,8 @@ import { supportCopy, type SupportCopy } from "@/i18n/copy/support";
 import { useMedia } from "@/hooks/useMedia";
 import { cn } from "@/lib/utils";
 import { fx } from "@/lib/fx";
-import { BubbleOrb, drawStill } from "@/components/assistant/orb";
+import { BubbleOrb, drawStill, type OrbTheme } from "@/components/assistant/orb";
+import { useOrbTheme } from "@/hooks/useHoliday";
 
 const TOKEN_KEY = "pbs_support";
 const TEASER_KEY = "pbs_support_teaser";
@@ -67,10 +68,10 @@ function LiveOrb({ size }: { size: number }) {
   return <canvas ref={ref} aria-hidden data-support-orb="" className="absolute inset-0 block h-full w-full rounded-full bg-white shadow-[0_12px_18px_-10px_rgba(30,58,138,0.5),0_1px_5px_rgba(37,99,235,0.16)] transition-shadow group-focus-visible:shadow-[0_0_0_3px_#fff,0_0_0_6px_#2563eb]" />;
 }
 
-/** The same bubble, small and still (the chat's header and the AI's lines), drawn once per size. */
+/** The same bubble, small and still (the chat's header and the AI's lines), drawn once per size (and theme: gold at Christmas). */
 const stills = new Map<string, string>();
-function stillOrb(size: number): string {
-  const key = `${size}@${Math.min(window.devicePixelRatio || 1, 3)}`;
+function stillOrb(size: number, theme: OrbTheme): string {
+  const key = `${size}@${Math.min(window.devicePixelRatio || 1, 3)}@${theme}`;
   let url = stills.get(key);
   if (!url) {
     const cv = document.createElement("canvas");
@@ -81,7 +82,8 @@ function stillOrb(size: number): string {
   return url;
 }
 function StillOrb({ size }: { size: number }) {
-  const [src] = useState(() => stillOrb(size));
+  const theme = useOrbTheme();
+  const src = useMemo(() => stillOrb(size, theme), [size, theme]);
   return <img src={src} alt="" aria-hidden width={size} height={size} className="block shrink-0 rounded-full bg-white shadow-[0_6px_12px_-6px_rgba(30,58,138,0.45)]" />;
 }
 

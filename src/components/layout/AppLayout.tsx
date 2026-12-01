@@ -10,7 +10,7 @@ import { trpc } from "@/providers/trpc";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Logo } from "@/components/Logo";
+import { FestiveLogo } from "@/components/holiday/FestiveLogo";
 import { MaintenanceReminder, MaintenanceScreen } from "@/components/MaintenanceScreen";
 import { useExit } from "@/hooks/useExit";
 import { SubscriptionExpiredOverlay } from "@/components/SubscriptionExpiredOverlay";
@@ -362,7 +362,7 @@ export function AppLayout() {
       {/* ── Desktop side menu ── */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         <div className="flex items-center gap-3 px-5 pb-5 pt-5">
-          <Logo className="h-9 w-9 shrink-0" />
+          <FestiveLogo className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-slate-900">{companyName}</p>
             <p className="truncate text-xs text-slate-500">{planLabel || "Personal & Business Solutions"}</p>

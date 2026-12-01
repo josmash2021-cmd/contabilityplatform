@@ -14,6 +14,7 @@ import { BankLogo } from "@/components/brand/BankLogo";
 import { useInView, useReducedMotion } from "@/hooks/useInView";
 import { useCopy } from "@/i18n/useI18n";
 import { marketingCopy, type MarketingCopy } from "@/i18n/copy/marketing";
+import { HeroBow } from "@/components/holiday/HolidaySite";
 
 type P = MarketingCopy["previews"];
 type View = "connect" | "home" | "sales" | "clients" | "expenses" | "bank" | "reports";
@@ -703,6 +704,7 @@ export function DashboardTour() {
 
   return (
     <div ref={rootRef} className="relative min-w-0">
+      <HeroBow />
       <div ref={boxRef} className="relative overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(2,6,23,0.6)] ring-1 ring-white/10">
         {/* Window chrome */}
         <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">

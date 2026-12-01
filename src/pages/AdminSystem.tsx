@@ -2,7 +2,7 @@
 // (turning it on asks first), an optional message for customers, when it's expected back, and a preview of what
 // customers see (src/components/MaintenanceScreen.tsx). Open design: no icon tiles, no boxed labels.
 import { useId, useRef, useState } from "react";
-import { CreditCard, Landmark, Mail, ShieldCheck, Wrench, type LucideIcon } from "lucide-react";
+import { CreditCard, Landmark, Mail, ShieldCheck, Snowflake, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -12,6 +12,8 @@ import { trpc } from "@/providers/trpc";
 import { useCopy, useLang } from "@/i18n/useI18n";
 import { intlLocale } from "@/i18n/lang";
 import { adminCopy } from "@/i18n/copy/admin";
+import { holidayCopy } from "@/i18n/copy/holiday";
+import type { HolidayMode } from "@contracts/holiday";
 import { cn } from "@/lib/utils";
 
 const card = "rounded-[18px] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-20px_rgba(15,23,42,0.25)]";
@@ -54,8 +56,55 @@ export default function AdminSystem() {
 
       {m && <MaintenanceCard key={`${m.enabled}|${m.message ?? ""}|${m.until ?? ""}`} state={m} />}
 
+      <HolidayCard />
+
       <MissingLogos />
     </div>
+  );
+}
+
+/**
+ * Christmas (contracts/holiday.ts): Automatic (December 1 to January 6), On (now, to look at it) or Off (not this year).
+ * Choices are words with an underline, like the maintenance times.
+ */
+function HolidayCard() {
+  const t = useCopy(holidayCopy).admin;
+  const utils = trpc.useUtils();
+  const { data } = trpc.admin.holidayStatus.useQuery(undefined, { refetchOnWindowFocus: true });
+  const save = trpc.admin.setHoliday.useMutation({
+    onSuccess: (s) => { utils.admin.holidayStatus.setData(undefined, s); toast(t.saved); },
+    onError: (e) => toast.error(e.message),
+  });
+  const mode: HolidayMode = save.isPending && save.variables ? save.variables.mode : data?.mode ?? "auto";
+  const on = !!data?.on;
+  return (
+    <section aria-label={t.title} className={cn(card, "grid gap-4 p-5")} data-holiday-card="">
+      <div className="flex items-center gap-3.5">
+        <Snowflake className={cn("h-6 w-6 shrink-0 transition-colors duration-500", on ? "text-sky-500" : "text-slate-400")} strokeWidth={1.8} aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-bold">{t.title}</h2>
+          <p className={cn("inline-flex items-center gap-1.5 text-[13px] font-bold", on ? "text-emerald-700" : "text-slate-500")} data-holiday-now={on ? "on" : "off"}>
+            <i className={cn("h-1.5 w-1.5 rounded-full", on ? "bg-emerald-500" : "bg-slate-400")} aria-hidden="true" />{data ? t.now(on) : "…"}
+          </p>
+        </div>
+      </div>
+      <p className="max-w-[64ch] text-[13px] leading-relaxed text-slate-500">{t.text}</p>
+      <div className="grid gap-1">
+        <div role="radiogroup" aria-label={t.title} className="flex flex-wrap gap-x-5 gap-y-1">
+          {t.modes.map(([m, label]) => {
+            const sel = mode === m;
+            return (
+              <button key={m} type="button" role="radio" aria-checked={sel} data-holiday-mode={m} disabled={save.isPending} onClick={() => { if (!sel) save.mutate({ mode: m }); }}
+                className={cn("relative py-1.5 text-[13.5px] font-semibold transition-colors duration-300 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-slate-900 after:transition-transform after:duration-500 disabled:cursor-wait",
+                  sel ? "text-slate-900 after:scale-x-100" : "text-slate-400 after:scale-x-0 hover:text-slate-600", FOCUS)}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-slate-500">{t.hint[mode]}</p>
+      </div>
+    </section>
   );
 }
 

@@ -24,6 +24,9 @@ import { cn } from "@/lib/utils";
 import { useCopy, useLang } from "@/i18n/useI18n";
 import { intlLocale } from "@/i18n/lang";
 import { personalHomeCopy, type PersonalHomeCopy } from "@/i18n/copy/personalHome";
+import { CardBow, HeaderOrnaments, HelloTree, InicioSnow } from "@/components/holiday/HolidayApp";
+import { useHolidayHello } from "@/hooks/useHoliday";
+import { useMedia } from "@/hooks/useMedia";
 import { DRAFT_STEP, currentTaxYear, taxReminder } from "@contracts/taxRules";
 
 /** Plaid's quiet sync answers with how many movements it added. */
@@ -43,6 +46,10 @@ const CARD = "rounded-[14px] border border-slate-200 bg-white p-4";
  */
 export default function PersonalDashboard() {
   const t = useCopy(personalHomeCopy);
+  // Christmas (src/components/holiday): the greeting of the day, the pieces beside it, the bow, the snow
+  const holidayHello = useHolidayHello();
+  const lg = useMedia("(min-width: 1024px)");
+  const hello = (n: string) => (holidayHello ? holidayHello(n) : t.hello(n));
   const { lang } = useLang();
   const locale = intlLocale(lang);
   const { user } = useAuth();
@@ -158,14 +165,21 @@ export default function PersonalDashboard() {
 
   const header = (
     <>
-      <header className="mb-4 hidden md:block">
-        <h1 className="text-[22px] font-bold tracking-tight text-slate-900">{t.hello(firstName)}</h1>
-        <p className="mt-0.5 text-sm text-slate-500">{when.long}</p>
+      <InicioSnow />
+      <header className="mb-4 hidden items-end gap-3 md:flex">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">{hello(firstName)}<HelloTree /></h1>
+          <p className="mt-0.5 text-sm text-slate-500">{when.long}</p>
+        </div>
+        <HeaderOrnaments lift={lg ? 32 : 16} />
       </header>
       {/* Phone: the prototype's compact greeting (search and the bell already sit in the app's top bar) */}
-      <header className="mb-3.5 grid leading-tight md:hidden">
-        <h1 className="truncate text-[19px] font-bold tracking-[-0.01em] text-slate-900">{t.hello(firstName)}</h1>
-        <span className="text-[12.5px] text-slate-500">{when.short}</span>
+      <header className="mb-3.5 flex items-end gap-2 md:hidden">
+        <div className="grid min-w-0 leading-tight">
+          <h1 className="truncate text-[19px] font-bold tracking-[-0.01em] text-slate-900">{hello(firstName)}<HelloTree /></h1>
+          <span className="text-[12.5px] text-slate-500">{when.short}</span>
+        </div>
+        <HeaderOrnaments lift={16} small />
       </header>
     </>
   );
@@ -322,7 +336,8 @@ export default function PersonalDashboard() {
 
         {/* Lo que te queda para gastar */}
         {loading ? <Skeleton className="h-[164px] rounded-[14px]" /> : (
-          <section className={cn(CARD, "grid gap-1 p-4 md:gap-1.5 md:p-5")} aria-label={left < 0 && budgetMode ? t.hero.overLabel : t.hero.label}>
+          <section className={cn(CARD, "relative grid gap-1 p-4 md:gap-1.5 md:p-5")} aria-label={left < 0 && budgetMode ? t.hero.overLabel : t.hero.label}>
+            <CardBow />
             <span className="text-[13px] text-slate-500">{left < 0 && budgetMode ? t.hero.overLabel : t.hero.label}</span>
             <p className={cn("text-[34px] font-extrabold leading-[1.1] tracking-[-0.03em] tabular-nums md:text-[40px]", left < 0 ? "text-red-600" : "text-slate-900")}>
               {money(budgetMode ? Math.abs(left) : left, true)}

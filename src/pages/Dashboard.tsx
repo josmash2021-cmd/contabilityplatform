@@ -28,6 +28,9 @@ import type { Feature } from "@contracts/planFeatures";
 import { DRAFT_STEP, currentTaxYear, taxReminder } from "@contracts/taxRules";
 import { cn } from "@/lib/utils";
 import { readAgain } from "@/lib/readAgain";
+import { CardBow, HeaderOrnaments, HelloTree, InicioSnow } from "@/components/holiday/HolidayApp";
+import { useHolidayHello } from "@/hooks/useHoliday";
+import { useMedia } from "@/hooks/useMedia";
 
 type Overview = inferRouterOutputs<AppRouter>["home"]["overview"];
 type Membership = NonNullable<inferRouterOutputs<AppRouter>["team"]["myMembership"]>;
@@ -82,6 +85,9 @@ type Task = {
 
 function OwnerHome() {
   const t = useCopy(homeCopy);
+  // Christmas (src/components/holiday): the greeting of the day, the pieces beside it, the bow, the snow
+  const holidayHello = useHolidayHello();
+  const lg = useMedia("(min-width: 1024px)");
   const { lang } = useLang();
   const locale = intlLocale(lang);
   const { user } = useAuth();
@@ -210,12 +216,14 @@ function OwnerHome() {
   return (
     <AnimatedPage className="p-4 lg:p-8">
       <PullToRefresh onRefresh={pullRefresh} label={pullT} />
+      <InicioSnow />
       <div className="mx-auto max-w-6xl">
         <header className="mb-[18px] flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-[20px] font-[750] tracking-tight text-slate-900 sm:text-[22px]">{t.hello(firstName)}</h1>
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-[750] tracking-tight text-slate-900 sm:text-[22px]">{holidayHello ? holidayHello(firstName) : t.hello(firstName)}<HelloTree /></h1>
             <p className="mt-0.5 text-sm text-slate-500">{t.date(dates.weekday, dates.day, dates.month)}</p>
           </div>
+          <HeaderOrnaments lift={lg ? 32 : 16} small={!lg} />
           <Link to="/invoices" className="hidden h-10 items-center gap-1.5 rounded-[10px] bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:inline-flex">
             <Plus className="h-4 w-4" aria-hidden="true" />{t.newInvoice}
           </Link>
@@ -234,7 +242,7 @@ function OwnerHome() {
 
             {/* KPIs */}
             <section className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3" aria-label={t.today.title}>
-              <Kpi to="/bank" label={t.kpi.bank} value={o.bank.accounts > 0 ? fmt0(o.bank.balance) : "—"} sub={o.bank.accounts > 0 ? t.kpi.accounts(o.bank.accounts) : t.kpi.bankNone} />
+              <Kpi bow to="/bank" label={t.kpi.bank} value={o.bank.accounts > 0 ? fmt0(o.bank.balance) : "—"} sub={o.bank.accounts > 0 ? t.kpi.accounts(o.bank.accounts) : t.kpi.bankNone} />
               {o.receivables
                 ? <Kpi to="/invoices" label={t.kpi.owed} value={fmt0(o.receivables.total)} sub={t.kpi.owedSub(o.receivables.count, o.receivables.lateCount)} tone={o.receivables.lateCount > 0 ? "bad" : undefined} />
                 : <Kpi to="/pos" label={t.kpi.today} value={fmt0(o.week.days[6]?.total ?? 0)} sub={t.kpi.todaySub(o.week.days[6]?.count ?? 0)} />}
@@ -363,12 +371,13 @@ function StatusLine({ o, name, prevMonth, t }: { o: Overview; name: string; prev
   );
 }
 
-function Kpi({ label, value, sub, tone, to, title }: { label: string; value: string; sub: string; tone?: "good" | "bad"; to: string; title?: string }) {
+function Kpi({ label, value, sub, tone, to, title, bow }: { label: string; value: string; sub: string; tone?: "good" | "bad"; to: string; title?: string; bow?: boolean }) {
   return (
-    <Link to={to} title={title} className="min-w-0 rounded-[14px] border border-slate-200 bg-white p-3 transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-4 sm:py-3.5">
+    <Link to={to} title={title} className="relative min-w-0 rounded-[14px] border border-slate-200 bg-white p-3 transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-4 sm:py-3.5">
       <p className="text-[13px] text-slate-500">{label}</p>
       <p className="mt-0.5 truncate text-[19px] font-[750] tabular-nums tracking-tight text-slate-900 sm:text-[23px]">{value}</p>
       <p className={cn("mt-[3px] text-xs", tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-red-600" : "text-slate-500")}>{sub}</p>
+      {bow && <CardBow />}
     </Link>
   );
 }
@@ -567,6 +576,7 @@ const MEMBER_TILES: Record<Membership["role"], Array<{ path: string; icon: Lucid
 };
 
 function MemberHome({ membership }: { membership: Membership }) {
+  const holidayHello = useHolidayHello();
   const t = useCopy(homeCopy);
   const shell = useCopy(appCopy).shell;
   const roles = useCopy(teamCopy).roles;
@@ -592,7 +602,7 @@ function MemberHome({ membership }: { membership: Membership }) {
     <AnimatedPage className="p-4 lg:p-8">
       <div className="mx-auto max-w-6xl">
         <header className="mb-[18px]">
-          <h1 className="text-[20px] font-[750] tracking-tight text-slate-900 sm:text-[22px]">{t.hello(firstWord(membership.memberName))}</h1>
+          <h1 className="text-[20px] font-[750] tracking-tight text-slate-900 sm:text-[22px]">{holidayHello ? holidayHello(firstWord(membership.memberName)) : t.hello(firstWord(membership.memberName))}<HelloTree /></h1>
           <p className="mt-0.5 text-sm text-slate-500">{t.member.sub(business, roles[membership.role].name)}</p>
         </header>
 

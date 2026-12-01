@@ -28,6 +28,7 @@ import { Buddy } from "./buddy";
 import { BubbleOrb, drawStill } from "./orb";
 import { sourceLabel, type SourceFacts } from "./sources";
 import { assistantCopy } from "@/i18n/copy/assistant";
+import { useOrbTheme } from "@/hooks/useHoliday";
 import "./bubble.css";
 
 /** "Hazlo por mí" in their own words: the task starts at once, without the buttons. */
@@ -116,7 +117,8 @@ export function AssistantBubble({ mode, onGo, hidden }: { mode: "business" | "pe
     if (budOrbRef.current) drawStill(budOrbRef.current, Math.round(size * 0.4), false);
   }, [size]);
   // The panel's little bubble: drawn once, still.
-  useEffect(() => { if (miniRef.current) drawStill(miniRef.current, 36, true); }, []);
+  const orbTheme = useOrbTheme();
+  useEffect(() => { if (miniRef.current) drawStill(miniRef.current, 36, true); }, [orbTheme]);
   useEffect(() => {
     if (!bubbleRef.current || !cloudRef.current || !neckRef.current || !budRef.current || !skinRef.current || !wavesRef.current || !orbRef.current) return;
     const own = (n: Node) => [bubbleRef.current, cloudRef.current, panelRef.current, scrimRef.current].some((el) => !!el && el.contains(n));

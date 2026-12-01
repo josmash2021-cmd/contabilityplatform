@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { ModeProvider } from "@/contexts/ModeContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PersonalBankGate } from "@/components/PersonalBankGate";
+import { HolidaySync } from "@/components/holiday/HolidaySync";
 // Public pages load with the first bundle so the site opens fast.
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
@@ -117,6 +118,7 @@ export default function App() {
   const { pathname } = useLocation();
   return (
     <ErrorBoundary resetKey={pathname}>
+    <HolidaySync />
     <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* Public auth routes */}

@@ -45,6 +45,10 @@ async function put(db: Db, key: string, value: string) {
   await db.execute(sql`INSERT INTO systemSettings (\`key\`, value) VALUES (${key}, ${value}) ON DUPLICATE KEY UPDATE value = VALUES(value)`);
 }
 
+/** Other settings kept in the same table (api/lib/holiday.ts). */
+export const readSetting = get;
+export const writeSetting = put;
+
 /** The admin's own words, or null (then each customer reads the default in their language). */
 export function cleanMessage(v: string | null | undefined): string | null {
   const s = (v ?? "").trim();
