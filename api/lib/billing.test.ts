@@ -35,14 +35,14 @@ describe("getTrialInfo", () => {
 });
 
 describe("plan prices", () => {
-  it("business pays $80 / $800", () => {
-    expect(planAmountCents("monthly", "business")).toBe(8000);
-    expect(planAmountCents("annual", "business")).toBe(80000);
+  it("business Pro pays $160 / $1,600", () => {
+    expect(planAmountCents("monthly", "business")).toBe(16000);
+    expect(planAmountCents("annual", "business")).toBe(160000);
   });
 
-  it("personal pays $40 / $400", () => {
-    expect(planAmountCents("monthly", "personal")).toBe(4000);
-    expect(planAmountCents("annual", "personal")).toBe(40000);
+  it("personal Pro pays $39 / $390", () => {
+    expect(planAmountCents("monthly", "personal")).toBe(3900);
+    expect(planAmountCents("annual", "personal")).toBe(39000);
   });
 
   it("unknown or missing mode falls back to business", () => {
@@ -59,51 +59,68 @@ describe("plan prices", () => {
       priceLookupKey("annual", "personal"),
     ]);
     expect(keys.size).toBe(4);
-    expect(priceLookupKey("monthly", "business")).toBe("contability_monthly_80");
   });
 });
 
 describe("plan tiers", () => {
-  it("business Básico, Pro and Negocio cost $40, $80 and $150 a month", () => {
-    expect(planAmountCents("monthly", "business", "basic")).toBe(4000);
-    expect(planAmountCents("monthly", "business", "pro")).toBe(8000);
-    expect(planAmountCents("monthly", "business", "business")).toBe(15000);
-    expect(planAmountCents("annual", "business", "basic")).toBe(40000);
-    expect(planAmountCents("annual", "business", "business")).toBe(150000);
+  it("business Básico, Pro and Negocio cost $80, $160 and $200 a month (10 months a year)", () => {
+    expect(planAmountCents("monthly", "business", "basic")).toBe(8000);
+    expect(planAmountCents("monthly", "business", "pro")).toBe(16000);
+    expect(planAmountCents("monthly", "business", "business")).toBe(20000);
+    expect(planAmountCents("annual", "business", "basic")).toBe(80000);
+    expect(planAmountCents("annual", "business", "pro")).toBe(160000);
+    expect(planAmountCents("annual", "business", "business")).toBe(200000);
   });
 
-  it("personal Pro costs $40 / $400 and personal Básico is free (no checkout)", () => {
-    expect(planAmountCents("monthly", "personal", "pro")).toBe(4000);
-    expect(planAmountCents("annual", "personal", "pro")).toBe(40000);
+  it("personal Pro costs $39 / $390 and personal Básico is free (no checkout)", () => {
+    expect(planAmountCents("monthly", "personal", "pro")).toBe(3900);
+    expect(planAmountCents("annual", "personal", "pro")).toBe(39000);
     expect(isPaidTier("personal", "basic")).toBe(false);
     expect(isPaidTier("personal", "business")).toBe(false);
     expect(() => planAmountCents("monthly", "personal", "basic")).toThrow();
     expect(isPaidTier("business", "basic")).toBe(true);
   });
 
-  it("without a tier, keeps the price sold before tiers existed", () => {
+  it("without a tier, it's Pro", () => {
     expect(planAmountCents("monthly", "business")).toBe(planAmountCents("monthly", "business", "pro"));
-    expect(priceLookupKey("monthly", "business", "pro")).toBe("contability_monthly_80");
     expect(planAmountCents("monthly", "personal")).toBe(planAmountCents("monthly", "personal", "pro"));
-    expect(priceLookupKey("annual", "personal", "pro")).toBe("aethel_personal_annual_400");
   });
 
-  it("gives every paid plan its own Stripe lookup key", () => {
+  it("new prices get new Stripe lookup keys, never the old prices' keys", () => {
     const keys = new Set<string>();
     for (const plan of ["monthly", "annual"] as const) {
       for (const tier of ["basic", "pro", "business"] as const) keys.add(priceLookupKey(plan, "business", tier));
       keys.add(priceLookupKey(plan, "personal", "pro"));
     }
     expect(keys.size).toBe(8);
-    expect(priceLookupKey("monthly", "business", "business")).toBe("pbs_business_business_monthly_150");
+    expect(priceLookupKey("monthly", "business", "pro")).toBe("pbs_business_pro_monthly_160");
+    expect(priceLookupKey("monthly", "business", "basic")).toBe("pbs_business_basic_monthly_80");
+    expect(priceLookupKey("annual", "business", "business")).toBe("pbs_business_business_annual_2000");
+    expect(priceLookupKey("monthly", "personal", "pro")).toBe("pbs_personal_pro_monthly_39");
+    for (const k of keys) expect(k).not.toMatch(/^contability_|^aethel_personal_/);
   });
 
-  it("recognizes the tier from what Stripe charged", () => {
+  it("recognizes the tier from what Stripe charged at today's prices", () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    expect(tierFromAmountCents(8000, "monthly", "business", now)).toBe("basic");
+    expect(tierFromAmountCents(160000, "annual", "business", now)).toBe("pro");
+    expect(tierFromAmountCents(20000, "monthly", "business", now)).toBe("business");
+    expect(tierFromAmountCents(3900, "monthly", "personal", now)).toBe("pro");
+    expect(tierFromAmountCents(1234, "monthly", "business", now)).toBeNull();
+  });
+
+  it("people who subscribed before the change keep their plan at the price they pay ($80 was Pro then)", () => {
+    const before = new Date("2026-11-20T12:00:00Z");
+    expect(tierFromAmountCents(8000, "monthly", "business", before)).toBe("pro");
+    expect(tierFromAmountCents(80000, "annual", "business", before)).toBe("pro");
+    expect(tierFromAmountCents(4000, "monthly", "business", before)).toBe("basic");
+    expect(tierFromAmountCents(15000, "monthly", "business", before)).toBe("business");
+    expect(tierFromAmountCents(4000, "monthly", "personal", before)).toBe("pro");
+    // an old subscriber who moved to a new price is still read right
+    expect(tierFromAmountCents(20000, "monthly", "business", before)).toBe("business");
+    // old amounts with no start date known still mean their old plan when no new plan costs that
     expect(tierFromAmountCents(4000, "monthly", "business")).toBe("basic");
-    expect(tierFromAmountCents(80000, "annual", "business")).toBe("pro");
     expect(tierFromAmountCents(15000, "monthly", "business")).toBe("business");
-    expect(tierFromAmountCents(4000, "monthly", "personal")).toBe("pro");
-    expect(tierFromAmountCents(1234, "monthly", "business")).toBeNull();
   });
 
   it("names the plans like the landing page", () => {

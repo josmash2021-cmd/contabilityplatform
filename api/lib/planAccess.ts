@@ -22,7 +22,10 @@ export async function lastPaidTier(db: Db, userId: number, mode: AccountMode): P
     .limit(1);
   const p = last[0];
   if (!p || p.status !== "succeeded") return null;
-  return tierFromAmountCents(Math.round(Number(p.amount) * 100), p.plan as Plan, mode);
+  // A subscription started before the price change keeps its price: its amounts are read with the old prices.
+  const sub = (await db.select({ createdAt: subscriptions.createdAt }).from(subscriptions)
+    .where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(1))[0];
+  return tierFromAmountCents(Math.round(Number(p.amount) * 100), p.plan as Plan, mode, sub?.createdAt ?? p.paidAt);
 }
 
 /** True while the user's latest subscription is paid up. */

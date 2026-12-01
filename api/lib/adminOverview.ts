@@ -53,6 +53,12 @@ function latest<T>(rows: readonly T[], at: (r: T) => Date | string | null | unde
   return best;
 }
 
+/** When the subscription a payment belongs to started (the latest one this person had by then): old prices before the change. */
+function subStartFor(p: AdminPayRow, subs: readonly AdminSubRow[]): Date | string {
+  const mine = subs.filter((s) => s.userId === p.userId && time(s.createdAt) <= time(p.paidAt) + 60_000);
+  return latest(mine, (s) => s.createdAt)?.createdAt ?? p.paidAt;
+}
+
 /** The one rule: what this person is right now. */
 export function userStatus(
   u: AdminUserRow,
@@ -74,14 +80,14 @@ export function userStatus(
 
   if (paidUp && isGrant(sub)) return { kind: "gift", plan: sub!.plan, periodEnd };
   if (paidUp) {
-    if (lastPay?.status === "failed") return { kind: "failed", plan: sub!.plan, amount: money(lastPay.amount), tier: tierFromAmountCents(Math.round(money(lastPay.amount) * 100), lastPay.plan, mode) };
+    if (lastPay?.status === "failed") return { kind: "failed", plan: sub!.plan, amount: money(lastPay.amount), tier: tierFromAmountCents(Math.round(money(lastPay.amount) * 100), lastPay.plan, mode, sub?.createdAt) };
     const amount = lastOk ? money(lastOk.amount) : 0;
-    const tier = lastOk ? tierFromAmountCents(Math.round(amount * 100), lastOk.plan, mode) : null;
+    const tier = lastOk ? tierFromAmountCents(Math.round(amount * 100), lastOk.plan, mode, sub?.createdAt) : null;
     return { kind: "paying", plan: sub!.plan, amount, tier, cancels: !!sub!.cancelAtPeriodEnd, periodEnd };
   }
   if (sub && (sub.status === "past_due" || sub.status === "unpaid")) {
     const amount = lastPay ? money(lastPay.amount) : 0;
-    return { kind: "failed", plan: sub.plan, amount, tier: lastPay ? tierFromAmountCents(Math.round(amount * 100), lastPay.plan, mode) : null };
+    return { kind: "failed", plan: sub.plan, amount, tier: lastPay ? tierFromAmountCents(Math.round(amount * 100), lastPay.plan, mode, sub.createdAt) : null };
   }
   const trial = getTrialInfo(u.createdAt, now, until);
   if (trial?.active) return { kind: "trial", daysLeft: trial.daysLeft, endsAt: trial.endsAt };
@@ -155,7 +161,7 @@ export function buildPayments(input: {
         id: p.id, userId: p.userId, name: u?.name ?? null, email: u?.email ?? null, mode,
         amount, plan: p.plan, status: p.status, paidAt: new Date(p.paidAt).toISOString(), month: zonedDay(p.paidAt).slice(0, 7),
         source, counts: p.status === "succeeded" && (source === "stripe" || source === "manual"),
-        tier: tierFromAmountCents(Math.round(amount * 100), p.plan, mode),
+        tier: tierFromAmountCents(Math.round(amount * 100), p.plan, mode, subStartFor(p, input.subs)),
         receiptUrl: source === "stripe" ? p.receiptUrl ?? null : null,
         editable: editablePayment(source),
       };

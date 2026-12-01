@@ -26,7 +26,7 @@ function getAppUrl() {
   return process.env.APP_URL || "https://aethelaccountingplatform.com";
 }
 
-// Prices live in ./lib/plans: business Básico $40, Pro $80, Negocio $150; personal Básico free, Pro $40.
+// Prices live in ./lib/plans: business Básico $80, Pro $160, Negocio $200; personal Básico free, Pro $39 (since 2026-12-01; older subscriptions keep their price).
 const tierInput = z.enum(["basic", "pro", "business"]).optional();
 
 /** The plan the client asked for, checked against the account's mode. Throws for a plan that can't be bought. */
@@ -132,8 +132,8 @@ async function getOrCreatePrice(stripe: any, plan: Plan, mode: AccountMode = "bu
 
   const amount = planAmountCents(plan, mode, tier);
   const interval = plan === "monthly" ? "month" : "year";
-  // The plans sold before tiers keep their product names; new tiers name the plan.
-  const isLegacy = tier === defaultTier();
+  // The plans sold before tiers keep their product names; every other price names its plan.
+  const isLegacy = lookupKey.startsWith("contability_") || lookupKey.startsWith("aethel_personal_");
   const modeLabel = (mode === "personal" ? "Personal " : "") + (isLegacy ? "" : `${tierName(mode, tier)} `);
   const productName = `Personal & Business Solutions - ${modeLabel}${plan === "monthly" ? "Mensual" : "Anual"}`;
   const productDesc = plan === "monthly"

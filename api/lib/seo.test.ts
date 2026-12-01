@@ -31,7 +31,7 @@ describe("the words for each page", () => {
   });
   it("the prices page quotes the trial and the lowest business price from the site's own numbers", () => {
     expect(seoFor("/precios", "es")!.description).toMatch(/7 días/);
-    expect(seoFor("/precios", "es")!.description).toMatch(/\$40 al mes/);
+    expect(seoFor("/precios", "es")!.description).toMatch(/\$80 al mes/);
   });
 });
 

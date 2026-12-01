@@ -1,5 +1,5 @@
 // ── What each plan includes (shared by the server, which enforces it, and the client, which shows locks) ──
-// Plans: personal Básico (free) · personal Pro ($40) · business Básico ($40) · Pro ($80) · Negocio ($150).
+// Plans: personal Básico (free) · personal Pro ($39) · business Básico ($80) · Pro ($160) · Negocio ($200) (prices: api/lib/plans.ts).
 // Keep in step with the landing page cards (src/i18n/copy/marketing.ts) and api/lib/plans.ts.
 
 export type PlanMode = "business" | "personal";

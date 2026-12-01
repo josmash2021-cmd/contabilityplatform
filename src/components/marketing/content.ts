@@ -18,12 +18,12 @@ export type LandingPlan = { key: LandingPlanKey; mode: PlanKey; tier: PlanTier; 
 export const LANDING_PLAN_GROUPS: Record<LandingGroup, LandingPlan[]> = {
   personal: [
     { key: "personal", mode: "personal", tier: "basic", monthly: 0, annual: 0, free: true },
-    { key: "personalPro", mode: "personal", tier: "pro", monthly: 40, annual: 400, featured: true },
+    { key: "personalPro", mode: "personal", tier: "pro", monthly: 39, annual: 390, featured: true },
   ],
   business: [
-    { key: "basic", mode: "business", tier: "basic", monthly: 40, annual: 400 },
-    { key: "pro", mode: "business", tier: "pro", monthly: 80, annual: 800, featured: true },
-    { key: "business", mode: "business", tier: "business", monthly: 150, annual: 1500 },
+    { key: "basic", mode: "business", tier: "basic", monthly: 80, annual: 800 },
+    { key: "pro", mode: "business", tier: "pro", monthly: 160, annual: 1600, featured: true },
+    { key: "business", mode: "business", tier: "business", monthly: 200, annual: 2000 },
   ],
 };
 
