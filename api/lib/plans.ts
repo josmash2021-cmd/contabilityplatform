@@ -3,8 +3,8 @@
 // price. Always read the mode from the user's DB row, never from client input,
 // or a business account could pay a personal price.
 //
-//   Business:  Básico $40/$400 · Pro $80/$800 · Negocio $150/$1500
-//   Personal:  Básico free (taxes) · Pro $40/$400 (accounting)
+//   Business:  Básico $79/$790 · Pro $159/$1,590 · Negocio $199/$1,990
+//   Personal:  Básico free (taxes) · Pro $39/$390 (accounting)
 //
 // Keep src/components/marketing/content.ts (landing prices) in step with this file.
 
@@ -16,33 +16,42 @@ export type Tier = "basic" | "pro" | "business";
 
 type PriceTable = Record<AccountMode, Partial<Record<Tier, Record<Plan, number>>>>;
 
-// Prices since 2026-12-01 (owner: business Básico $80, Pro $160, Negocio $200; personal Pro $39).
+// Prices since PRICES_CHANGED_AT (owner, 2026-12-01: business Básico $79, Pro $159, Negocio $199; personal Pro $39).
 const PRICES: PriceTable = {
   business: {
-    basic: { monthly: 8000, annual: 80000 }, // Básico $80 / $800
-    pro: { monthly: 16000, annual: 160000 }, // Pro $160 / $1,600
-    business: { monthly: 20000, annual: 200000 }, // Negocio $200 / $2,000
+    basic: { monthly: 7900, annual: 79000 }, // Básico $79 / $790
+    pro: { monthly: 15900, annual: 159000 }, // Pro $159 / $1,590
+    business: { monthly: 19900, annual: 199000 }, // Negocio $199 / $1,990
   },
   personal: {
     // "basic" is free: no checkout.
     pro: { monthly: 3900, annual: 39000 }, // $39 / $390
   },
 };
+export const PRICES_CHANGED_AT = new Date("2026-12-01T12:20:00Z");
 
 /**
- * What was sold until the change. Subscriptions started before PRICES_CHANGED_AT keep paying these in Stripe
- * (nobody's price changes by itself), so their payments are read with this table first: $80 was Pro then and
- * is Básico now.
+ * What each period sold, oldest first (`from` = when it went on sale). A subscription keeps paying the price it
+ * started with in Stripe (nobody's price changes by itself), so its payments are read with its own period's table
+ * first: $80 was Pro until 2026-12-01 10:23 UTC and Básico for the few hours after.
  */
-const OLD_PRICES: PriceTable = {
-  business: {
-    basic: { monthly: 4000, annual: 40000 },
-    pro: { monthly: 8000, annual: 80000 },
-    business: { monthly: 15000, annual: 150000 },
+const PRICE_HISTORY: { from: Date; table: PriceTable }[] = [
+  {
+    from: new Date(0),
+    table: {
+      business: { basic: { monthly: 4000, annual: 40000 }, pro: { monthly: 8000, annual: 80000 }, business: { monthly: 15000, annual: 150000 } },
+      personal: { pro: { monthly: 4000, annual: 40000 } },
+    },
   },
-  personal: { pro: { monthly: 4000, annual: 40000 } },
-};
-export const PRICES_CHANGED_AT = new Date("2026-12-01T10:23:00Z");
+  {
+    from: new Date("2026-12-01T10:23:00Z"),
+    table: {
+      business: { basic: { monthly: 8000, annual: 80000 }, pro: { monthly: 16000, annual: 160000 }, business: { monthly: 20000, annual: 200000 } },
+      personal: { pro: { monthly: 3900, annual: 39000 } },
+    },
+  },
+  { from: PRICES_CHANGED_AT, table: PRICES },
+];
 
 export function accountMode(modePreference: string | null | undefined): AccountMode {
   return modePreference === "personal" ? "personal" : "business";
@@ -66,12 +75,14 @@ export function planAmountCents(plan: Plan, mode: AccountMode, tier: Tier = defa
 
 /**
  * Which tier a payment was for, from what Stripe charged. Null when the amount matches no plan.
- * `since`: when its subscription started. One started before the price change is read with the old prices
- * first (its renewals still charge them); anything else with today's prices first.
+ * `since`: when its subscription started. Its own period's prices are tried first (its renewals still charge
+ * them), then every period from the newest back.
  */
 export function tierFromAmountCents(cents: number, plan: Plan, mode: AccountMode, since?: Date | string | null): Tier | null {
-  const old = since != null && new Date(since).getTime() < PRICES_CHANGED_AT.getTime();
-  for (const table of old ? [OLD_PRICES, PRICES] : [PRICES, OLD_PRICES]) {
+  const at = since != null ? new Date(since).getTime() : NaN;
+  const newest = [...PRICE_HISTORY].reverse();
+  const own = Number.isFinite(at) ? newest.find((p) => p.from.getTime() <= at) : undefined;
+  for (const { table } of own ? [own, ...newest.filter((p) => p !== own)] : newest) {
     for (const [tier, prices] of Object.entries(table[mode]) as [Tier, Record<Plan, number>][]) {
       if (prices[plan] === cents) return tier;
     }

@@ -21,9 +21,9 @@ export const LANDING_PLAN_GROUPS: Record<LandingGroup, LandingPlan[]> = {
     { key: "personalPro", mode: "personal", tier: "pro", monthly: 39, annual: 390, featured: true },
   ],
   business: [
-    { key: "basic", mode: "business", tier: "basic", monthly: 80, annual: 800 },
-    { key: "pro", mode: "business", tier: "pro", monthly: 160, annual: 1600, featured: true },
-    { key: "business", mode: "business", tier: "business", monthly: 200, annual: 2000 },
+    { key: "basic", mode: "business", tier: "basic", monthly: 79, annual: 790 },
+    { key: "pro", mode: "business", tier: "pro", monthly: 159, annual: 1590, featured: true },
+    { key: "business", mode: "business", tier: "business", monthly: 199, annual: 1990 },
   ],
 };
 

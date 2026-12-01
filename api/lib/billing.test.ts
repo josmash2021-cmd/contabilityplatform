@@ -35,9 +35,9 @@ describe("getTrialInfo", () => {
 });
 
 describe("plan prices", () => {
-  it("business Pro pays $160 / $1,600", () => {
-    expect(planAmountCents("monthly", "business")).toBe(16000);
-    expect(planAmountCents("annual", "business")).toBe(160000);
+  it("business Pro pays $159 / $1,590", () => {
+    expect(planAmountCents("monthly", "business")).toBe(15900);
+    expect(planAmountCents("annual", "business")).toBe(159000);
   });
 
   it("personal Pro pays $39 / $390", () => {
@@ -63,13 +63,13 @@ describe("plan prices", () => {
 });
 
 describe("plan tiers", () => {
-  it("business Básico, Pro and Negocio cost $80, $160 and $200 a month (10 months a year)", () => {
-    expect(planAmountCents("monthly", "business", "basic")).toBe(8000);
-    expect(planAmountCents("monthly", "business", "pro")).toBe(16000);
-    expect(planAmountCents("monthly", "business", "business")).toBe(20000);
-    expect(planAmountCents("annual", "business", "basic")).toBe(80000);
-    expect(planAmountCents("annual", "business", "pro")).toBe(160000);
-    expect(planAmountCents("annual", "business", "business")).toBe(200000);
+  it("business Básico, Pro and Negocio cost $79, $159 and $199 a month (10 months a year)", () => {
+    expect(planAmountCents("monthly", "business", "basic")).toBe(7900);
+    expect(planAmountCents("monthly", "business", "pro")).toBe(15900);
+    expect(planAmountCents("monthly", "business", "business")).toBe(19900);
+    expect(planAmountCents("annual", "business", "basic")).toBe(79000);
+    expect(planAmountCents("annual", "business", "pro")).toBe(159000);
+    expect(planAmountCents("annual", "business", "business")).toBe(199000);
   });
 
   it("personal Pro costs $39 / $390 and personal Básico is free (no checkout)", () => {
@@ -93,18 +93,18 @@ describe("plan tiers", () => {
       keys.add(priceLookupKey(plan, "personal", "pro"));
     }
     expect(keys.size).toBe(8);
-    expect(priceLookupKey("monthly", "business", "pro")).toBe("pbs_business_pro_monthly_160");
-    expect(priceLookupKey("monthly", "business", "basic")).toBe("pbs_business_basic_monthly_80");
-    expect(priceLookupKey("annual", "business", "business")).toBe("pbs_business_business_annual_2000");
+    expect(priceLookupKey("monthly", "business", "pro")).toBe("pbs_business_pro_monthly_159");
+    expect(priceLookupKey("monthly", "business", "basic")).toBe("pbs_business_basic_monthly_79");
+    expect(priceLookupKey("annual", "business", "business")).toBe("pbs_business_business_annual_1990");
     expect(priceLookupKey("monthly", "personal", "pro")).toBe("pbs_personal_pro_monthly_39");
     for (const k of keys) expect(k).not.toMatch(/^contability_|^aethel_personal_/);
   });
 
   it("recognizes the tier from what Stripe charged at today's prices", () => {
     const now = new Date("2026-12-05T12:00:00Z");
-    expect(tierFromAmountCents(8000, "monthly", "business", now)).toBe("basic");
-    expect(tierFromAmountCents(160000, "annual", "business", now)).toBe("pro");
-    expect(tierFromAmountCents(20000, "monthly", "business", now)).toBe("business");
+    expect(tierFromAmountCents(7900, "monthly", "business", now)).toBe("basic");
+    expect(tierFromAmountCents(159000, "annual", "business", now)).toBe("pro");
+    expect(tierFromAmountCents(19900, "monthly", "business", now)).toBe("business");
     expect(tierFromAmountCents(3900, "monthly", "personal", now)).toBe("pro");
     expect(tierFromAmountCents(1234, "monthly", "business", now)).toBeNull();
   });
@@ -117,10 +117,20 @@ describe("plan tiers", () => {
     expect(tierFromAmountCents(15000, "monthly", "business", before)).toBe("business");
     expect(tierFromAmountCents(4000, "monthly", "personal", before)).toBe("pro");
     // an old subscriber who moved to a new price is still read right
-    expect(tierFromAmountCents(20000, "monthly", "business", before)).toBe("business");
-    // old amounts with no start date known still mean their old plan when no new plan costs that
+    expect(tierFromAmountCents(19900, "monthly", "business", before)).toBe("business");
+    // old amounts with no start date known still mean their old plan when no newer plan costs that
     expect(tierFromAmountCents(4000, "monthly", "business")).toBe("basic");
     expect(tierFromAmountCents(15000, "monthly", "business")).toBe("business");
+  });
+
+  it("the few hours of $80 / $160 / $200 (Dec 1, 10:23 to 12:20 UTC) keep their plan too", () => {
+    const morning = new Date("2026-12-01T11:00:00Z");
+    expect(tierFromAmountCents(8000, "monthly", "business", morning)).toBe("basic");
+    expect(tierFromAmountCents(16000, "monthly", "business", morning)).toBe("pro");
+    expect(tierFromAmountCents(200000, "annual", "business", morning)).toBe("business");
+    // with no start date, $80 means the newest plan that cost it
+    expect(tierFromAmountCents(8000, "monthly", "business")).toBe("basic");
+    expect(tierFromAmountCents(16000, "monthly", "business")).toBe("pro");
   });
 
   it("names the plans like the landing page", () => {

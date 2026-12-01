@@ -1,5 +1,5 @@
 // The landing page's sections, shared with the site pages (/producto, /precios, …).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   ArrowRight, Check, ShieldCheck, Lock, Languages, PiggyBank, Rocket, TrendingUp, type LucideIcon, Eye, CreditCard, Unplug, Landmark, Layers, Zap, FileBarChart,
@@ -63,6 +63,7 @@ function Pains({ c }: { c: C["hero"]["pains"] }) {
 }
 
 export function Hero({ c }: { c: C["hero"] }) {
+  const words = useRef<HTMLDivElement>(null);
   return (
     <section className="relative overflow-hidden bg-[#060B18] pb-20 pt-32 sm:pb-28 sm:pt-36 lg:pt-40" aria-labelledby="hero-title">
       {/* Background: deep navy with soft lights that drift slowly (still when motion is off). */}
@@ -77,7 +78,7 @@ export function Hero({ c }: { c: C["hero"] }) {
       <HeroOrnaments />
 
       <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-12 lg:px-8">
-        <div className="text-center lg:text-left">
+        <div ref={words} className="text-center lg:text-left" data-hero-words="">
           <HeroEyebrow />
           {/* The problem, then the answer on its own line (owner, 2026-12-01). */}
           <h1 id="hero-title" className="animate-hero-in text-4xl font-bold leading-[1.08] tracking-tight text-white [animation-delay:80ms] [text-wrap:balance] sm:text-5xl lg:text-[3.3rem]">
@@ -109,7 +110,7 @@ export function Hero({ c }: { c: C["hero"] }) {
           <DashboardTour />
         </div>
       </div>
-      <HeroSnow />
+      <HeroSnow avoid={words} />
     </section>
   );
 }

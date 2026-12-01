@@ -3,9 +3,23 @@
 // gust of wind, coming in softly. On light screens each flake has a faint blue-gray edge so it reads on white.
 // One canvas the size of its box; 30 frames a second at most; nothing while it's off screen or the tab is hidden;
 // nothing at all with reduced motion or Save-Data. Never takes taps.
-import { useEffect, useRef } from "react";
+// `avoid` (owner, 2026-12-01: no snow behind the hero's words): no flake is drawn over that element, they fade out
+// softly as they reach it. Beside something else (the hero on computers) its whole side stays clear, top to bottom;
+// stacked (phones) its rows stay clear, edge to edge.
+import { useEffect, useRef, type RefObject } from "react";
 import { useReducedMotion } from "@/hooks/useInView";
 import { cn } from "@/lib/utils";
+
+type Zone = { x0: number; x1: number; y0: number; y1: number };
+const FAR = 1e9, FEATHER = 56;
+
+/** The part of the canvas to keep clear of flakes, in the canvas's own pixels. */
+function zoneOf(el: HTMLElement, box: DOMRect): Zone {
+  const r = el.getBoundingClientRect();
+  const x0 = r.left - box.left, x1 = r.right - box.left;
+  if (r.width < box.width * 0.75) return (x0 + x1) / 2 < box.width / 2 ? { x0: -FAR, x1, y0: -FAR, y1: FAR } : { x0, x1: FAR, y0: -FAR, y1: FAR };
+  return { x0: -FAR, x1: FAR, y0: r.top - box.top, y1: r.bottom - box.top };
+}
 
 type Flake = { x: number; y: number; r: number; v: number; a: number; amp: number; fr: number; ph: number; rot: number; spin: number; sp: HTMLCanvasElement; z: number };
 
@@ -35,7 +49,7 @@ function crystal(kind: number, blur: number, dark: boolean): HTMLCanvasElement {
   return sp;
 }
 
-export function Snowfall({ tone, className, density = 1 }: { tone: "dark" | "light"; className?: string; density?: number }) {
+export function Snowfall({ tone, className, density = 1, avoid }: { tone: "dark" | "light"; className?: string; density?: number; avoid?: RefObject<HTMLElement | null> }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLCanvasElement>(null);
   const saveData = typeof navigator !== "undefined" && !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -47,7 +61,8 @@ export function Snowfall({ tone, className, density = 1 }: { tone: "dark" | "lig
     if (!x) return;
     const dark = tone === "dark";
     const SHARP = [0, 1, 2].map((k) => crystal(k, 0, dark)), SOFT = [0, 1, 2].map((k) => crystal(k, 3.5, dark));
-    let W = 0, H = 0, dpr = 1, fl: Flake[] = [];
+    let W = 0, H = 0, dpr = 1, fl: Flake[] = [], zone: Zone | null = null;
+    const measure = () => { const el = avoid?.current; zone = el ? zoneOf(el, c.getBoundingClientRect()) : null; };
     const rnd = ([a, b]: [number, number]) => a + Math.random() * (b - a);
     const seed = () => {
       const base = ((W * H) / (dark ? 9000 : 15000)) * density;
@@ -66,7 +81,7 @@ export function Snowfall({ tone, className, density = 1 }: { tone: "dark" | "lig
       const r = c.getBoundingClientRect();
       W = Math.max(1, r.width); H = Math.max(1, r.height); dpr = Math.min(window.devicePixelRatio || 1, 2);
       c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
-      seed();
+      seed(); measure();
     };
     size();
     let raf = 0, last = 0, lastDraw = 0, t = 0, seen = true;
@@ -85,7 +100,14 @@ export function Snowfall({ tone, className, density = 1 }: { tone: "dark" | "lig
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
       for (const f of fl) {
         const px = f.x + Math.sin(t * f.fr + f.ph) * f.amp, s = f.r * 2.5;
-        x.globalAlpha = f.a * fade * Math.max(0, Math.min(1, (H - f.y) / 70, (f.y + 20) / 50));
+        let clear = 1;
+        if (zone) {
+          const d = Math.hypot(Math.max(zone.x0 - px, 0, px - zone.x1), Math.max(zone.y0 - f.y, 0, f.y - zone.y1)) - s * 0.4;
+          const k = Math.max(0, Math.min(1, d / FEATHER));
+          clear = k * k * (3 - 2 * k);
+          if (!clear) continue;
+        }
+        x.globalAlpha = f.a * fade * clear * Math.max(0, Math.min(1, (H - f.y) / 70, (f.y + 20) / 50));
         x.setTransform(dpr, 0, 0, dpr, 0, 0); x.translate(px, f.y); x.rotate(f.rot);
         x.drawImage(f.sp, -s / 2, -s / 2, s, s);
       }
@@ -97,11 +119,14 @@ export function Snowfall({ tone, className, density = 1 }: { tone: "dark" | "lig
     io.observe(c);
     const ro = new ResizeObserver(() => size());
     ro.observe(c);
+    // the words change height (the "¿Te pasa esto?" groups): only the clear part moves, the flakes stay where they are
+    const ra = new ResizeObserver(() => measure());
+    if (avoid?.current) ra.observe(avoid.current);
     const onVis = () => (document.hidden ? stop() : start());
     document.addEventListener("visibilitychange", onVis);
     start();
-    return () => { stop(); io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); };
-  }, [tone, density, reduce, saveData]);
+    return () => { stop(); io.disconnect(); ro.disconnect(); ra.disconnect(); document.removeEventListener("visibilitychange", onVis); };
+  }, [tone, density, reduce, saveData, avoid]);
 
   if (reduce || saveData) return null;
   return <canvas ref={ref} aria-hidden="true" data-holiday-snow={tone} className={cn("pointer-events-none", className)} />;

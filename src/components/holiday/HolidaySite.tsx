@@ -2,7 +2,7 @@
 // and little trees hanging from under the menu in the band above the content (so they never cover text), snowflakes
 // in front, the greeting of the day above the title, and one red bow on the corner of the app's window.
 // Each piece shows only while Christmas is on (useHoliday).
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { useHoliday } from "@/hooks/useHoliday";
 import { useMedia } from "@/hooks/useMedia";
 import { HolidayBow, Ornament, TreeIcon } from "./pieces";
@@ -53,10 +53,11 @@ export function HeroGlow() {
   );
 }
 
-export function HeroSnow() {
+/** Snow in front of the hero, but never over its words (`avoid` = the words' column). */
+export function HeroSnow({ avoid }: { avoid?: RefObject<HTMLElement | null> }) {
   const { on } = useHoliday();
   if (!on) return null;
-  return <Snowfall tone="dark" density={0.8} className="absolute inset-0 z-[2] h-full w-full" />;
+  return <Snowfall tone="dark" density={0.8} avoid={avoid} className="absolute inset-0 z-[2] h-full w-full" />;
 }
 
 /** "Felices fiestas · Empieza 2027 con tus cuentas en orden", with the little tree, above the title. */

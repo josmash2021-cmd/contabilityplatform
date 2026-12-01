@@ -824,7 +824,7 @@ export const subscriptionRouter = createRouter({
         const tier = (await lastPaidTier(db, userId, mode)) ?? defaultTier();
         const annualPriceId = await getOrCreatePrice(stripe, "annual", mode, tier);
         const annualPrice = await stripe.prices.retrieve(annualPriceId);
-        const annualAmount = (annualPrice.unit_amount || 80000); // $800 in cents
+        const annualAmount = (annualPrice.unit_amount || planAmountCents("annual", mode, tier));
         const monthlyAmount = 100; // $1 in cents (already paid)
         const amountDue = annualAmount - monthlyAmount; // $79900 cents = $799
 
