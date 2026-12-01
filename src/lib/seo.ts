@@ -23,11 +23,11 @@ const PAGES: Record<string, Record<SeoLang, Omit<SeoPage, "index" | "og">> & { i
     og: "home",
     es: {
       title: `Contabilidad en español para tu negocio y tu dinero | ${BRAND}`,
-      description: `App de contabilidad en español para negocios pequeños y finanzas personales en EE. UU.: conecta tu banco, ordena tus gastos, cobra con facturas y mira reportes claros. ${TRIAL_DAYS} días gratis, sin tarjeta.`,
+      description: `¿No sabes a dónde se va tu dinero? Contabilidad en español para tu negocio y tus finanzas: conecta tu banco y mira cuánto ganas, en qué gastas y qué debes. ${TRIAL_DAYS} días gratis, sin tarjeta.`,
     },
     en: {
       title: `Accounting app in English and Spanish for small businesses | ${BRAND}`,
-      description: `Accounting for your small business and your personal finances, in English or Spanish: connect your bank, sort your expenses, send invoices and see clear reports. ${TRIAL_DAYS} days free, no card.`,
+      description: `Not sure where your money goes? Accounting in English and Spanish for your business and personal finances: connect your bank and see what you make, spend and owe. ${TRIAL_DAYS} days free, no card.`,
     },
   },
   "/producto": {
