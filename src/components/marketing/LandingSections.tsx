@@ -30,38 +30,6 @@ export function SectionHeading({ eyebrow, title, text, id }: { eyebrow: string; 
 }
 
 // ── Hero ──
-/**
- * "¿Te pasa esto?" (owner, 2026-12-01: the top of the page should name the person's problem and its solution):
- * the usual problems in the person's own words, each with what the app does about it, for the business or at home.
- * Choices are words with an underline; the rows rise in softly when the group changes (still with reduced motion).
- */
-function Pains({ c }: { c: C["hero"]["pains"] }) {
-  const [group, setGroup] = useState<"business" | "personal">("business");
-  return (
-    <div className="animate-hero-in mx-auto mt-6 max-w-xl text-left [animation-delay:200ms] lg:mx-0" data-hero-pains="">
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1" role="group" aria-label={c.label}>
-        <span className="text-sm font-semibold text-slate-400">{c.label}</span>
-        {(["business", "personal"] as const).map((g) => (
-          <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)}
-            className={`relative py-1 text-sm font-semibold transition-colors duration-300 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-white after:transition-transform after:duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${group === g ? "text-white after:scale-x-100" : "text-slate-500 after:scale-x-0 hover:text-slate-300"}`}>
-            {c[g]}
-          </button>
-        ))}
-      </div>
-      <ul key={group} className="mt-3 grid gap-2.5">
-        {c.rows[group].map(([pain, fix], i) => (
-          <li key={pain} className={`pain-row grid gap-0.5 ${i === 3 ? "max-sm:hidden [@media(max-height:860px)]:hidden" : ""}`} style={{ animationDelay: `${i * 90}ms` }}>
-            <span className="text-[15px] leading-snug text-slate-400">“{pain}”</span>
-            <span className="flex items-start gap-2 text-[15px] font-medium leading-snug text-white">
-              <Check className="mt-[3px] h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />{fix}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export function Hero({ c }: { c: C["hero"] }) {
   const words = useRef<HTMLDivElement>(null);
   return (
@@ -85,8 +53,6 @@ export function Hero({ c }: { c: C["hero"] }) {
             {c.titleA}{" "}
             <span className="mt-1 block bg-gradient-to-r from-blue-300 to-blue-500 bg-clip-text text-transparent">{c.titleB}</span>
           </h1>
-          <p className="animate-hero-in mx-auto mt-5 max-w-xl text-lg leading-relaxed text-slate-300 [animation-delay:160ms] lg:mx-0">{c.text}</p>
-          <Pains c={c.pains} />
           <div className="animate-hero-in mt-8 flex flex-col items-center gap-3 [animation-delay:240ms] sm:flex-row sm:justify-center lg:justify-start">
             <Link to="/register" className={primaryCta}>
               {c.primary}

@@ -510,7 +510,3 @@ section[data-offscreen] *, section[data-offscreen] *::before, section[data-offsc
   .hol-hat, .hol-orn .hol-thr, .hol-orn .hol-bob, .hol-orn .hol-swing, .hol-orn .hol-glint, .hol-bow, .hol-glow, .hol-glow-in, .hol-tree { animation: none !important; }
 }
 
-/* The home page's "¿Te pasa esto?" rows (src/components/marketing/LandingSections.tsx): each rises in softly when the group changes. */
-.pain-row { animation: pain-in .7s cubic-bezier(.33,0,.15,1) both; }
-@keyframes pain-in { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
-@media (prefers-reduced-motion: reduce) { .pain-row { animation: none; } }

@@ -21,27 +21,6 @@ const es = {
   hero: {
     titleA: "¿No sabes a dónde se va tu dinero?",
     titleB: "Nuestro sistema es la solución.",
-    text: "Conecta tu banco y la app separa lo del negocio de lo personal, y te dice cuánto ganas de verdad, en qué gastas y qué debes. En español, sin saber de contabilidad.",
-    // The usual problems, said the way people say them, and what the app does about each (only what it does today).
-    pains: {
-      label: "¿Te pasa esto?",
-      business: "En tu negocio",
-      personal: "En tu casa",
-      rows: {
-        business: [
-          ["Mezclo el dinero del negocio con el mío", "La app te ayuda a separarlo, movimiento por movimiento"],
-          ["No sé si mi negocio de verdad gana", "Ves tu ganancia real cada mes"],
-          ["Se me pierden los recibos", "Les tomas foto y se guardan con su categoría"],
-          ["Llegan los taxes y no tengo nada listo", "Tus números quedan listos para tu preparador"],
-        ],
-        personal: [
-          ["No sé en qué se me va el dinero", "Ves cada gasto en su categoría, sin hacer nada"],
-          ["Pago suscripciones que ya no uso", "La app las encuentra y te dice cuánto te cuestan al año"],
-          ["No me alcanza para ahorrar", "Presupuestos y metas que te avisan a tiempo"],
-          ["No sé cuánto debo en las tarjetas", "Ves lo que debes en todas, en un solo lugar"],
-        ],
-      } as Record<"business" | "personal", [string, string][]>,
-    },
     primary: "Empieza gratis",
     secondary: "Ver cómo funciona",
     bullets: (days: number) => [`${days} días gratis`, "Sin tarjeta de crédito", "Cancela cuando quieras"],
@@ -540,26 +519,6 @@ const en: MarketingCopy = {
   hero: {
     titleA: "Not sure where your money goes?",
     titleB: "Our system is the solution.",
-    text: "Connect your bank and the app separates business from personal, and tells you what you really make, what you spend on and what you owe. In English or Spanish, no accounting experience needed.",
-    pains: {
-      label: "Sound familiar?",
-      business: "In your business",
-      personal: "At home",
-      rows: {
-        business: [
-          ["My business and personal money are all mixed up", "The app helps you separate them, one transaction at a time"],
-          ["I don't know if my business really makes money", "See your real profit every month"],
-          ["I keep losing receipts", "Snap a photo and it's saved with its category"],
-          ["Tax time comes and nothing is ready", "Your numbers are ready for your tax preparer"],
-        ],
-        personal: [
-          ["I don't know where my money goes", "See every expense in its category, without lifting a finger"],
-          ["I pay for subscriptions I don't use", "The app finds them and shows what they cost you a year"],
-          ["I can't seem to save", "Budgets and goals that warn you in time"],
-          ["I don't know how much I owe on my cards", "See what you owe on all of them in one place"],
-        ],
-      },
-    },
     primary: "Start for free",
     secondary: "See how it works",
     bullets: (days: number) => [`${days} days free`, "No credit card required", "Cancel anytime"],
